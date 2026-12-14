@@ -1,0 +1,2669 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniHealth - Trợ Lý Dinh Dưỡng & An Toàn Thực Phẩm Thông Minh</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Be Vietnam Pro & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Be Vietnam Pro"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+            },
+            warm: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Hiệu ứng chuyển đổi mượt mà & tùy chỉnh giao diện */
+    body {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      transition: filter 0.4s ease, background-color 0.4s ease;
+      overflow-x: hidden;
+    }
+
+    /* Chế độ Đen Trắng (Grayscale) */
+    body.theme-grayscale {
+      filter: grayscale(100%) contrast(1.05);
+      background-color: #f3f4f6;
+    }
+
+    /* Canvas hiệu ứng mưa / hoa rơi không cản trở thao tác chuột */
+    #weather-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 45;
+    }
+
+    /* Hiệu ứng nảy nhẹ cho Sticker */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(3deg); }
+    }
+    .sticker-float {
+      display: inline-block;
+      animation: floatSlow 3.5s ease-in-out infinite;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.08); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .pulse-ring::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: inherit;
+      border: 2px solid currentColor;
+      animation: pulseRing 2s infinite;
+    }
+
+    /* Thanh cuộn tinh tế */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 10px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(16, 185, 129, 0.4);
+      border-radius: 10px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(16, 185, 129, 0.7);
+    }
+
+    /* Hiệu ứng card kính mờ hiện đại */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-emerald-50 via-teal-50/60 to-amber-50/70 min-h-screen text-slate-800 relative selection:bg-emerald-200 selection:text-emerald-900">
+
+  <!-- Canvas Hiệu Ứng Thời Tiết / Hoa Rơi -->
+  <canvas id="weather-canvas"></canvas>
+
+  <!-- Toast / Hộp Thông Báo Hệ Thống (Thay thế hoàn toàn alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Banner Nhắc Nhở Uống Nước Nổi (Khi kích hoạt) -->
+  <div id="water-reminder-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[90] w-[92%] max-w-md bg-gradient-to-r from-sky-500 to-blue-600 text-white p-4 rounded-2xl shadow-2xl border border-sky-300/50 transition-all">
+    <div class="flex items-start gap-3">
+      <div class="text-3xl sticker-float">💧</div>
+      <div class="flex-1">
+        <h4 class="font-bold text-base">Đã đến giờ bù nước cho cơ thể!</h4>
+        <p id="water-reminder-text" class="text-xs text-sky-100 mt-0.5">Hãy uống ngay 1 ly nước ấm (~250ml) để giữ cơ thể tươi tắn và trao đổi chất tốt nhé!</p>
+        <div class="flex gap-2 mt-3">
+          <button onclick="acknowledgeWaterReminder(250)" class="px-3 py-1.5 bg-white text-sky-700 font-bold text-xs rounded-xl shadow hover:bg-sky-50 transition">
+            ✅ Đã uống 250ml
+          </button>
+          <button onclick="dismissWaterBanner()" class="px-3 py-1.5 bg-sky-700/60 text-white font-medium text-xs rounded-xl hover:bg-sky-700 transition">
+            Nhắc sau
+          </button>
+        </div>
+      </div>
+      <button onclick="dismissWaterBanner()" class="text-sky-200 hover:text-white p-1">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MÀN HÌNH 1: ĐĂNG NHẬP / ĐĂNG KÝ (DUY TRÌ PHIÊN TỰ ĐỘNG)               -->
+  <!-- ===================================================================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 sm:p-6 relative z-10">
+    <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-emerald-100">
+      
+      <!-- Cột giới thiệu bên trái -->
+      <div class="lg:col-span-5 bg-gradient-to-br from-emerald-600 via-teal-600 to-emerald-800 text-white p-8 flex flex-col justify-between relative overflow-hidden">
+        <div class="absolute -top-16 -right-16 w-48 h-48 bg-white/10 rounded-full blur-2xl"></div>
+        <div class="absolute -bottom-16 -left-16 w-56 h-56 bg-amber-400/20 rounded-full blur-2xl"></div>
+
+        <div>
+          <div class="inline-flex items-center gap-2 bg-white/15 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-semibold mb-6 border border-white/20">
+            <span>🌿</span> Trợ Lý Sức Khỏe AI Toàn Diện
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            Omni<span class="text-amber-300">Health</span> 🥗
+          </h1>
+          <p class="mt-3 text-emerald-100 text-sm leading-relaxed">
+            Trợ Lý Dinh Dưỡng & An Toàn Thực Phẩm Thông Minh: Kiểm tra độ tươi qua camera, thiết kế thực đơn chuẩn cá nhân hóa và cân bằng nước tối ưu mỗi ngày.
+          </p>
+        </div>
+
+        <div class="space-y-3 my-8">
+          <div class="flex items-center gap-3 bg-white/10 p-3 rounded-2xl border border-white/10">
+            <span class="text-2xl">🔍</span>
+            <div class="text-xs">
+              <p class="font-bold text-white">Nhận diện độ tươi thực phẩm</p>
+              <p class="text-emerald-100">Phát hiện hư hỏng & gợi ý 3+ giải pháp an toàn</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 bg-white/10 p-3 rounded-2xl border border-white/10">
+            <span class="text-2xl">🍱</span>
+            <div class="text-xs">
+              <p class="font-bold text-white">Thực đơn & Calo cá nhân hóa</p>
+              <p class="text-emerald-100">Đo ni đóng giày theo thể trạng, khẩu vị & bữa ăn</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 bg-white/10 p-3 rounded-2xl border border-white/10">
+            <span class="text-2xl">💧</span>
+            <div class="text-xs">
+              <p class="font-bold text-white">Đồng bộ bù nước & vi chất</p>
+              <p class="text-emerald-100">Nhắc nhở uống nước thông minh theo món vừa ăn</p>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-xs text-emerald-200/90 flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-heart text-amber-300"></i>
+          Tự động lưu phiên đăng nhập tiện lợi, bảo mật trên thiết bị.
+        </p>
+      </div>
+
+      <!-- Cột biểu mẫu Đăng nhập / Đăng ký bên phải -->
+      <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+        <!-- Tab chuyển đổi Đăng nhập / Đăng ký -->
+        <div class="flex bg-slate-100 p-1.5 rounded-2xl mb-6">
+          <button id="tab-login-btn" onclick="switchAuthTab('login')" class="flex-1 py-2.5 text-sm font-bold rounded-xl bg-white text-emerald-700 shadow-sm transition">
+            Đăng nhập
+          </button>
+          <button id="tab-register-btn" onclick="switchAuthTab('register')" class="flex-1 py-2.5 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition">
+            Đăng ký tài khoản mới
+          </button>
+        </div>
+
+        <!-- Form Đăng nhập -->
+        <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <h2 class="text-2xl font-extrabold text-slate-800">Chào mừng bạn trở lại! 👋</h2>
+            <p class="text-xs text-slate-500 mt-1">Đăng nhập một lần, hệ thống sẽ giữ phiên làm việc để bạn dùng bất cứ lúc nào.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tên đăng nhập hoặc Email</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><i class="fa-solid fa-user"></i></span>
+              <input type="text" id="login-username" required placeholder="Ví dụ: minhtam hoặc minhtam@gmail.com"
+                class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Mật khẩu</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><i class="fa-solid fa-lock"></i></span>
+              <input type="password" id="login-password" required placeholder="Nhập mật khẩu của bạn"
+                class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs pt-1">
+            <label class="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
+              <input type="checkbox" checked disabled class="rounded text-emerald-600 focus:ring-emerald-500" />
+              <span>Luôn duy trì đăng nhập trên thiết bị này</span>
+            </label>
+          </div>
+
+          <button type="submit" class="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-lg shadow-emerald-200 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+            <span>Vào Trang Chủ OmniHealth</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </button>
+
+          <div class="pt-3 border-t border-slate-100 text-center">
+            <button type="button" onclick="quickDemoLogin()" class="text-xs font-semibold text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 px-4 py-2 rounded-xl transition">
+              ✨ Dùng thử nhanh với Tài khoản Trải nghiệm
+            </button>
+          </div>
+        </form>
+
+        <!-- Form Đăng ký -->
+        <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4 hidden">
+          <div>
+            <h2 class="text-2xl font-extrabold text-slate-800">Tạo hồ sơ sức khỏe 🌱</h2>
+            <p class="text-xs text-slate-500 mt-1">Lưu trữ lịch sử phân tích dinh dưỡng và hồ sơ cá nhân riêng biệt của bạn.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Họ và tên hiển thị</label>
+            <input type="text" id="reg-fullname" required placeholder="Ví dụ: Nguyễn Minh Tâm"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Tên đăng nhập / Email</label>
+            <input type="text" id="reg-username" required placeholder="Ví dụ: minhtam2026"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Mật khẩu</label>
+            <input type="password" id="reg-password" required minlength="4" placeholder="Tối thiểu 4 ký tự"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm" />
+          </div>
+
+          <button type="submit" class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold rounded-xl shadow-lg shadow-amber-200 transition transform active:scale-[0.99]">
+            🚀 Đăng Ký & Bắt Đầu Ngay
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MÀN HÌNH 2: ỨNG DỤNG CHÍNH (TRANG CHỦ NUTRIAI)                         -->
+  <!-- ===================================================================== -->
+  <div id="main-app" class="hidden min-h-screen flex flex-col relative z-10">
+
+    <!-- Thanh Điều Hướng Trên Cùng (Header) -->
+    <header class="sticky top-0 z-40 glass-card border-b border-emerald-100/80 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+        
+        <!-- Logo & Slogan -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-xl sm:text-2xl shadow-md shadow-emerald-200">
+            🥗
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-800">Omni<span class="text-emerald-600">Health</span></span>
+              <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full">Công Nghệ AI</span>
+            </div>
+            <p class="text-[11px] text-slate-500 hidden sm:block">Trợ Lý Dinh Dưỡng & An Toàn Thực Phẩm Thông Minh</p>
+          </div>
+        </div>
+
+        <!-- Thanh trạng thái các bước đã hoàn thành trong phiên -->
+        <div class="hidden md:flex items-center gap-2 bg-slate-100/90 px-3 py-1.5 rounded-2xl border border-slate-200/70">
+          <span class="text-xs font-semibold text-slate-500 mr-1">Tiến độ phiên:</span>
+          <span id="badge-step1" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-white text-slate-400 border border-slate-200 transition">1. Độ tươi</span>
+          <span id="badge-step2" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-white text-slate-400 border border-slate-200 transition">2. Dinh dưỡng</span>
+          <span id="badge-step3" class="px-2.5 py-1 rounded-xl text-xs font-bold bg-white text-slate-400 border border-slate-200 transition">3. Bù nước</span>
+          <button onclick="manualSaveSessionToHistory()" title="Lưu kết quả phiên hiện tại vào thư mục lịch sử"
+            class="ml-1 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 transition flex items-center gap-1">
+            <i class="fa-solid fa-folder-plus"></i> Lưu phiên
+          </button>
+        </div>
+
+        <!-- Nút Menu Góc Phải (Thông tin cá nhân, Lịch sử sử dụng, Giao diện) -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button onclick="openRightDrawer('history')" class="relative p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/70 transition" title="Lịch sử sử dụng theo ngày">
+            <i class="fa-solid fa-folder-open text-base"></i>
+            <span id="history-count-badge" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow">0</span>
+          </button>
+
+          <button onclick="openRightDrawer('profile')" class="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 border border-emerald-200 text-slate-800 transition shadow-sm">
+            <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center" id="header-avatar">U</div>
+            <div class="text-left hidden sm:block">
+              <p id="header-username" class="text-xs font-bold text-slate-800 leading-none">Người dùng</p>
+              <p class="text-[10px] text-emerald-600 font-semibold mt-0.5">Menu & Cài đặt ▾</p>
+            </div>
+            <i class="fa-solid fa-bars text-emerald-700 sm:hidden"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Nội Dung Chính Trang Chủ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+
+      <!-- Banner Chào Mừng & Chọn Nhanh 3 Bước Linh Hoạt -->
+      <section class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+        <div class="absolute right-4 bottom-2 text-7xl sm:text-8xl opacity-20 select-none pointer-events-none">🥑🍓🥦</div>
+        <div class="relative z-10 max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-semibold mb-3 border border-white/20">
+            <span class="w-2 h-2 rounded-full bg-amber-300 animate-ping"></span>
+            Hệ thống AI OmniHealth sẵn sàng hỗ trợ bạn
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold leading-snug">
+            Xin chào <span id="hero-user-name" class="text-amber-300">Bạn</span>! Hôm nay chúng ta chăm sóc bữa ăn thế nào? 🌟
+          </h1>
+          <p class="text-emerald-50 text-xs sm:text-sm mt-2 leading-relaxed">
+            Bạn có thể bắt đầu từ <strong>Bước 1</strong> để kiểm tra độ tươi thực phẩm, nhảy thẳng sang <strong>Bước 2</strong> để tính Calo & lập thực đơn, hoặc vào ngay <strong>Bước 3</strong> để tính lượng nước bù. Tất cả dữ liệu tự động đồng bộ!
+          </p>
+
+          <!-- Các nút điều hướng nhanh tới 3 bước -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+            <button onclick="scrollToStep('step-1-section')" class="flex items-center gap-3 bg-white/15 hover:bg-white/25 backdrop-blur-md p-3.5 rounded-2xl border border-white/25 text-left transition group">
+              <span class="text-2xl group-hover:scale-110 transition">📸</span>
+              <div>
+                <p class="text-xs font-extrabold text-amber-200 uppercase">Bước 1</p>
+                <p class="text-sm font-bold text-white">Kiểm tra độ tươi</p>
+              </div>
+            </button>
+            <button onclick="scrollToStep('step-2-section')" class="flex items-center gap-3 bg-white/15 hover:bg-white/25 backdrop-blur-md p-3.5 rounded-2xl border border-white/25 text-left transition group">
+              <span class="text-2xl group-hover:scale-110 transition">🍱</span>
+              <div>
+                <p class="text-xs font-extrabold text-amber-200 uppercase">Bước 2</p>
+                <p class="text-sm font-bold text-white">Dinh dưỡng & Thực đơn</p>
+              </div>
+            </button>
+            <button onclick="scrollToStep('step-3-section')" class="flex items-center gap-3 bg-white/15 hover:bg-white/25 backdrop-blur-md p-3.5 rounded-2xl border border-white/25 text-left transition group">
+              <span class="text-2xl group-hover:scale-110 transition">💧</span>
+              <div>
+                <p class="text-xs font-extrabold text-amber-200 uppercase">Bước 3</p>
+                <p class="text-sm font-bold text-white">Bù nước & Vi chất</p>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- BƯỚC 1: KIỂM TRA ĐỘ TƯƠI & AN TOÀN THỰC PHẨM (AI VISION)           -->
+      <!-- ================================================================= -->
+      <section id="step-1-section" class="bg-white rounded-3xl shadow-lg border border-emerald-100 overflow-hidden transition hover:shadow-xl">
+        <div class="bg-gradient-to-r from-emerald-50 to-teal-50 px-6 py-5 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-xl flex items-center justify-center shadow-md shadow-emerald-200">
+              1
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-800">Kiểm Tra Độ Tươi & An Toàn Thực Phẩm</h2>
+                <span class="text-xl sticker-float">🥬🍎🐟</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Chụp ảnh nguyên liệu sống hoặc món ăn để AI phân tích dấu hiệu biến chất, nấm mốc và hóa chất</p>
+            </div>
+          </div>
+          <span id="step1-status-tag" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200/70 text-slate-600">Chưa kiểm tra</span>
+        </div>
+
+        <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
+          <!-- Cột trái: Hướng dẫn chụp ảnh & Khung tải ảnh -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-4">
+              <h3 class="text-xs font-extrabold text-amber-800 uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                <span>💡</span> Hướng dẫn chụp ảnh chuẩn xác
+              </h3>
+              <ul class="text-xs text-amber-900/90 space-y-1.5 list-disc pl-4">
+                <li>Đặt thực phẩm ở nơi có <strong>đủ ánh sáng tự nhiên</strong>, tránh bóng tối che khuất.</li>
+                <li>Chụp <strong>cận cảnh bề mặt</strong> (vỏ rau củ, mang cá, thớ thịt, màu sắc cơm/canh).</li>
+                <li>Có thể nhập thêm tên thực phẩm hoặc ghi chú mùi/cảm quan bên dưới để AI chẩn đoán chuẩn xác 99%.</li>
+              </ul>
+            </div>
+
+            <!-- Vùng Upload / Camera -->
+            <div class="relative border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/40 rounded-2xl p-5 text-center transition group">
+              <input type="file" id="step1-image-input" accept="image/*" capture="environment" onchange="handleImageUpload(event, 1)"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+              
+              <div id="step1-upload-placeholder" class="py-4 space-y-2">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                  <i class="fa-solid fa-camera"></i>
+                </div>
+                <p class="text-sm font-bold text-slate-700">Bấm để Chụp Ảnh hoặc Chọn Tệp</p>
+                <p class="text-xs text-slate-400">Hỗ trợ JPG, PNG, WEBP từ Camera hoặc Thư viện</p>
+              </div>
+
+              <div id="step1-preview-container" class="hidden relative">
+                <img id="step1-preview-img" src="" alt="Xem trước thực phẩm" class="w-full h-56 object-cover rounded-xl shadow-md mx-auto" />
+                <button type="button" onclick="clearStepImage(1)" class="relative z-20 mt-3 px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold rounded-xl transition">
+                  <i class="fa-solid fa-trash-can mr-1"></i> Chọn ảnh khác
+                </button>
+              </div>
+            </div>
+
+            <!-- Nút chọn nhanh ảnh mẫu để test AI ngay nếu chưa chụp -->
+            <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+              <p class="text-[11px] font-bold text-slate-500 mb-2">⚡ Hoặc chọn nhanh ảnh mẫu để trải nghiệm AI ngay:</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="loadSampleFood(1, 'fresh')" class="px-2.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5">
+                  <span>🥦</span> Rau củ tươi xanh
+                </button>
+                <button type="button" onclick="loadSampleFood(1, 'spoiled')" class="px-2.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5">
+                  <span>🍌</span> Chuối thâm mốc
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Tên thực phẩm / Mô tả thêm (Tùy chọn)</label>
+              <input type="text" id="step1-food-note" placeholder="VD: Thịt heo mua sáng nay, chuối chín có đốm đen..."
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm" />
+            </div>
+
+            <button id="step1-analyze-btn" onclick="runStep1Analysis()"
+              class="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-2xl shadow-lg shadow-emerald-200 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>
+              <span>AI Phân Tích Độ Tươi Ngay</span>
+            </button>
+          </div>
+
+          <!-- Cột phải: Kết quả phân tích AI Bước 1 -->
+          <div class="lg:col-span-7 flex flex-col justify-center">
+            <!-- Trạng thái chờ -->
+            <div id="step1-empty-state" class="h-full min-h-[280px] rounded-2xl bg-slate-50 border border-slate-200/70 p-6 flex flex-col items-center justify-center text-center">
+              <div class="text-5xl mb-3">🔬🥗</div>
+              <h4 class="font-bold text-slate-700 text-base">Sẵn sàng kiểm tra an toàn thực phẩm</h4>
+              <p class="text-xs text-slate-500 max-w-md mt-1.5 leading-relaxed">
+                Hãy tải ảnh thực phẩm lên ở cột bên trái và bấm nút phân tích. AI sẽ kiểm tra các hợp chất tự nhiên, dấu hiệu oxy hóa, nấm mốc và đưa ra kết luận ngay lập tức!
+              </p>
+            </div>
+
+            <!-- Trạng thái đang tải -->
+            <div id="step1-loading" class="hidden h-full min-h-[280px] rounded-2xl bg-emerald-50/60 border border-emerald-200 p-6 flex flex-col items-center justify-center text-center">
+              <div class="w-12 h-12 border-4 border-emerald-200 border-t-emerald-600 rounded-full animate-spin mb-4"></div>
+              <p class="font-bold text-emerald-800 text-sm">AI đang soi từng chi tiết bề mặt thực phẩm...</p>
+              <p class="text-xs text-emerald-600 mt-1">Đang đánh giá sắc tố, cấu trúc tế bào và chỉ số an toàn vệ sinh</p>
+            </div>
+
+            <!-- Kết quả hiển thị -->
+            <div id="step1-result-box" class="hidden space-y-4"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- BƯỚC 2: PHÂN TÍCH DINH DƯỠNG & LÊN THỰC ĐƠN CÁ NHÂN HÓA           -->
+      <!-- ================================================================= -->
+      <section id="step-2-section" class="bg-white rounded-3xl shadow-lg border border-amber-100 overflow-hidden transition hover:shadow-xl">
+        <div class="bg-gradient-to-r from-amber-50 via-orange-50/70 to-yellow-50 px-6 py-5 border-b border-amber-100 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white font-extrabold text-xl flex items-center justify-center shadow-md shadow-amber-200">
+              2
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-800">Phân Tích Dinh Dưỡng & Thực Đơn Cá Nhân Hóa</h2>
+                <span class="text-xl sticker-float">🍱📊🔥</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Tính lượng Calo, cân đối thể trạng và thiết kế thực đơn chuẩn gu chế biến của bạn</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openStep2FormDirectly()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-amber-200 text-amber-700 hover:bg-amber-50 transition">
+              <i class="fa-solid fa-pen-to-square mr-1"></i> Mở bảng thông tin
+            </button>
+            <span id="step2-status-tag" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200/70 text-slate-600">Chưa phân tích</span>
+          </div>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          
+          <!-- Hộp hỏi nhanh: Có muốn giữ thông tin như hôm qua không? -->
+          <div id="step2-yesterday-prompt" class="hidden bg-gradient-to-r from-indigo-50 to-sky-50 border-2 border-indigo-200 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+            <div class="flex items-start gap-3.5">
+              <div class="text-3xl">🗓️✨</div>
+              <div>
+                <h3 class="font-extrabold text-indigo-950 text-sm sm:text-base">Bạn có muốn giữ nguyên thông tin như hôm qua không?</h3>
+                <p id="step2-yesterday-summary" class="text-xs text-indigo-800/80 mt-1">
+                  Hồ sơ đã lưu: ...
+                </p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2.5 w-full sm:w-auto">
+              <button type="button" onclick="useYesterdayInfo()" class="flex-1 sm:flex-none px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow transition">
+                ✅ Giữ giống hôm qua
+              </button>
+              <button type="button" onclick="editTodayInfo()" class="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl transition">
+                ✏️ Thay đổi thông tin
+              </button>
+            </div>
+          </div>
+
+          <!-- Bảng điền thông tin nhu cầu chi tiết (Có thể thu gọn/mở rộng) -->
+          <div id="step2-profile-form-wrapper" class="bg-slate-50/90 border border-slate-200/80 rounded-2xl p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-extrabold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                <span>📋</span> Bảng Thông Tin Thể Trạng & Nhu Cầu Bữa Ăn
+              </h3>
+              <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">Tự động lưu cho lần sau</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <!-- Giới tính -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Giới tính</label>
+                <select id="p-gender" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none">
+                  <option value="Nữ">Nữ 👩</option>
+                  <option value="Nam">Nam 👨</option>
+                  <option value="Khác">Khác 🧑</option>
+                </select>
+              </div>
+
+              <!-- Tuổi -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Độ tuổi</label>
+                <input type="number" id="p-age" min="1" max="120" value="25" placeholder="VD: 25"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none" />
+              </div>
+
+              <!-- Chiều cao -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Chiều cao (cm)</label>
+                <input type="number" id="p-height" min="50" max="250" value="165" placeholder="VD: 165"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none" />
+              </div>
+
+              <!-- Cân nặng -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Cân nặng (kg)</label>
+                <input type="number" id="p-weight" min="10" max="300" value="56" placeholder="VD: 56"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+              <!-- Mục tiêu dinh dưỡng -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Mục tiêu ăn uống của bạn</label>
+                <select id="p-goal" onchange="toggleCustomGoal()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none">
+                  <option value="Ăn uống bình thường để giữ vóc dáng">⚖️ Ăn uống bình thường để giữ vóc dáng</option>
+                  <option value="Giảm cân, giảm mỡ an toàn">🔥 Giảm cân, giảm mỡ an toàn</option>
+                  <option value="Tăng cân, tăng cơ lành mạnh">💪 Tăng cân, tăng cơ lành mạnh</option>
+                  <option value="Ăn uống điều độ để có sức khỏe tốt">🌿 Ăn uống điều độ để có sức khỏe tốt</option>
+                  <option value="Khác">✨ Mục tiêu khác (tự nhập)</option>
+                </select>
+                <input type="text" id="p-goal-custom" placeholder="Nhập mục tiêu riêng của bạn..."
+                  class="hidden mt-2 w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none" />
+              </div>
+
+              <!-- Bữa ăn đang hỏi & Có thiết kế buổi sau không -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Bữa ăn đang hỏi</label>
+                  <select id="p-meal-time" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none">
+                    <option value="Bữa Sáng (Ăn chính)">🌅 Bữa Sáng</option>
+                    <option value="Bữa Trưa (Ăn chính)" selected>☀️ Bữa Trưa</option>
+                    <option value="Bữa Chiều (Ăn nhẹ/xế)">🌤️ Bữa Chiều</option>
+                    <option value="Bữa Tối (Ăn chính)">🌙 Bữa Tối</option>
+                    <option value="Bữa Ăn Vặt">🍿 Ăn Vặt</option>
+                    <option value="Bữa Ăn Chính tổng quát">🍽️ Ăn Chính</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Thiết kế luôn cho buổi sau?</label>
+                  <select id="p-next-meal" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none">
+                    <option value="Có, thiết kế gợi ý luôn cho buổi kế tiếp">✅ Có, gợi ý luôn buổi sau</option>
+                    <option value="Không, chỉ cần bữa hiện tại">❌ Không, chỉ bữa này</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sở thích chế biến (Checkbox pills) -->
+            <div class="mt-4">
+              <label class="block text-xs font-bold text-slate-700 mb-2">Cách chế biến món ăn yêu thích (chọn nhiều)</label>
+              <div class="flex flex-wrap gap-2" id="cooking-methods-group">
+                <label class="cursor-pointer"><input type="checkbox" value="Luộc / Hấp" checked class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🥦 Luộc / Hấp</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="Nấu canh / Cháo" checked class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🍲 Nấu canh / Cháo</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="Nướng / Áp chảo" class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🍖 Nướng / Áp chảo</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="Chiên / Rán" class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🍤 Chiên / Rán</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="Xào / Kho" class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🥘 Xào / Kho</span></label>
+                <label class="cursor-pointer"><input type="checkbox" value="Trộn Salad / Ăn tươi" class="peer hidden" /><span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 transition">🥗 Trộn Salad</span></label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+              <!-- Khẩu vị gia vị -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Khẩu vị gia vị (Mặn / Ngọt / Thanh đạm)</label>
+                <select id="p-taste" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none">
+                  <option value="Vừa ăn, cân bằng gia vị">😋 Vừa ăn, cân bằng gia vị</option>
+                  <option value="Thanh đạm, ít muối ít đường">🍃 Thanh đạm, nhạt, ít muối đường</option>
+                  <option value="Đậm đà, hơi mặn">🧂 Đậm đà, thiên mặn</option>
+                  <option value="Thiên ngọt dịu">🍯 Thiên ngọt dịu</option>
+                  <option value="Cay nồng kích thích vị giác">🌶️ Cay nồng</option>
+                </select>
+              </div>
+
+              <!-- Vấn đề sức khỏe (Tùy chọn) -->
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  Vấn đề sức khỏe / Bệnh lý đang gặp phải <span class="text-slate-400 font-normal">(Không bắt buộc)</span>
+                </label>
+                <input type="text" id="p-health-issue" placeholder="VD: Đau dạ dày, tiểu đường, thiếu máu, hay bỏ trống..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:border-amber-500 outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Khu vực chụp ảnh món ăn & Kết quả AI Bước 2 -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 pt-2">
+            <!-- Cột chụp ảnh món ăn cho Bước 2 -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="bg-sky-50 border border-sky-200/80 rounded-2xl p-4">
+                <h4 class="text-xs font-extrabold text-sky-900 uppercase mb-1 flex items-center gap-1.5">
+                  <span>📷</span> Chụp ảnh bữa ăn để tính Calo
+                </h4>
+                <p class="text-xs text-sky-800/90">
+                  Chụp toàn cảnh đĩa thức ăn hoặc mâm cơm. Nếu bạn dùng chung thực phẩm vừa kiểm tra ở Bước 1, có thể bấm nút đồng bộ ảnh bên dưới!
+                </p>
+                <button type="button" onclick="syncImageFromStep1ToStep2()" class="mt-2.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl transition inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-arrows-rotate"></i> Lấy ảnh từ Bước 1 sang
+                </button>
+              </div>
+
+              <div class="relative border-2 border-dashed border-amber-300 hover:border-amber-500 bg-amber-50/40 rounded-2xl p-5 text-center transition group">
+                <input type="file" id="step2-image-input" accept="image/*" capture="environment" onchange="handleImageUpload(event, 2)"
+                  class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                
+                <div id="step2-upload-placeholder" class="py-4 space-y-2">
+                  <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                    <i class="fa-solid fa-utensils"></i>
+                  </div>
+                  <p class="text-sm font-bold text-slate-700">Chụp Ảnh Món Ăn / Thực Phẩm</p>
+                  <p class="text-xs text-slate-400">Hoặc nhập tên món ăn bên dưới nếu bạn chưa chụp ảnh</p>
+                </div>
+
+                <div id="step2-preview-container" class="hidden relative">
+                  <img id="step2-preview-img" src="" alt="Xem trước bữa ăn" class="w-full h-52 object-cover rounded-xl shadow-md mx-auto" />
+                  <button type="button" onclick="clearStepImage(2)" class="relative z-20 mt-3 px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold rounded-xl transition">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Xóa ảnh
+                  </button>
+                </div>
+              </div>
+
+              <!-- Ảnh mẫu bữa ăn test nhanh Bước 2 -->
+              <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+                <p class="text-[11px] font-bold text-slate-500 mb-2">⚡ Hoặc chọn nhanh bữa ăn mẫu để tính Calo:</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="loadSampleFood(2, 'healthy_meal')" class="px-2.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5">
+                    <span>🥗</span> Cơm gạo lứt ức gà
+                  </button>
+                  <button type="button" onclick="loadSampleFood(2, 'fried_meal')" class="px-2.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1.5">
+                    <span>🍗</span> Gà rán & Khoai chiên
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Tên món ăn / Khẩu phần dự kiến</label>
+                <input type="text" id="step2-food-desc" placeholder="VD: 1 tô phở bò tái, 1 ly trà sữa ít đường..."
+                  class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 outline-none text-sm" />
+              </div>
+
+              <button id="step2-analyze-btn" onclick="runStep2Analysis()"
+                class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>Tính Calo & Thiết Kế Thực Đơn AI</span>
+              </button>
+            </div>
+
+            <!-- Cột kết quả AI Bước 2 -->
+            <div class="lg:col-span-7 flex flex-col justify-center">
+              <div id="step2-empty-state" class="h-full min-h-[300px] rounded-2xl bg-slate-50 border border-slate-200/70 p-6 flex flex-col items-center justify-center text-center">
+                <div class="text-5xl mb-3">🥗⚖️📋</div>
+                <h4 class="font-bold text-slate-700 text-base">Chuyên gia dinh dưỡng AI đang chờ dữ liệu</h4>
+                <p class="text-xs text-slate-500 max-w-md mt-1.5 leading-relaxed">
+                  Điền thông tin thể trạng phía trên, chụp ảnh món ăn (hoặc nhập tên món) để nhận bảng phân tích Calo, đánh giá sức khỏe và thực đơn gợi ý chuẩn gu chế biến!
+                </p>
+              </div>
+
+              <div id="step2-loading" class="hidden h-full min-h-[300px] rounded-2xl bg-amber-50/70 border border-amber-200 p-6 flex flex-col items-center justify-center text-center">
+                <div class="w-12 h-12 border-4 border-amber-200 border-t-amber-600 rounded-full animate-spin mb-4"></div>
+                <p class="font-bold text-amber-900 text-sm">AI đang tính toán chỉ số BMI, Calo & thiết kế thực đơn...</p>
+                <p class="text-xs text-amber-700 mt-1">Đang tối ưu món ăn theo sở thích chế biến và tình trạng sức khỏe của bạn</p>
+              </div>
+
+              <div id="step2-result-box" class="hidden space-y-4"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- BƯỚC 3: ĐỒNG BỘ HỆ THỐNG TRUNG TÂM, BÙ NƯỚC & VI CHẤT ĐỘ TUỔI      -->
+      <!-- ================================================================= -->
+      <section id="step-3-section" class="bg-white rounded-3xl shadow-lg border border-sky-100 overflow-hidden transition hover:shadow-xl">
+        <div class="bg-gradient-to-r from-sky-50 via-blue-50/70 to-indigo-50 px-6 py-5 border-b border-sky-100 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white font-extrabold text-xl flex items-center justify-center shadow-md shadow-sky-200">
+              3
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-800">Đồng Bộ Trung Tâm: Bù Nước & Vi Chất Theo Tuổi</h2>
+                <span class="text-xl sticker-float">💧🧬⏰</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Tính lượng nước cần bù sau bữa ăn, phát hiện vi chất thiếu hụt theo độ tuổi và cài đặt nhắc uống nước</p>
+            </div>
+          </div>
+          <span id="step3-status-tag" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200/70 text-slate-600">Chưa đồng bộ</span>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          <!-- Thanh trạng thái đồng bộ dữ liệu từ Bước 1 & Bước 2 -->
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🔄</span>
+                <h3 class="font-extrabold text-slate-800 text-sm">Trạng thái dữ liệu đồng bộ vào Hệ thống Trung tâm</h3>
+              </div>
+              <p id="step3-sync-summary" class="text-xs text-slate-600 leading-relaxed">
+                Hệ thống sẽ tự động lấy thông tin hồ sơ (Tuổi, Cân nặng, Giới tính) cùng thực phẩm đã nạp ở Bước 1 & Bước 2 (nếu có) để tính toán.
+              </p>
+            </div>
+
+            <button id="step3-sync-btn" onclick="runStep3CentralSync()"
+              class="w-full md:w-auto shrink-0 px-6 py-3.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-sky-200 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+              <span>Đồng Bộ & Tính Lượng Nước Ngay</span>
+            </button>
+          </div>
+
+          <!-- Khu vực Loading Bước 3 -->
+          <div id="step3-loading" class="hidden rounded-2xl bg-sky-50 border border-sky-200 p-8 text-center">
+            <div class="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin mx-auto mb-3"></div>
+            <p class="font-bold text-sky-900 text-sm">Đang đồng bộ hệ thống trung tâm & phân tích cân bằng điện giải...</p>
+            <p class="text-xs text-sky-700 mt-1">Đang đối chiếu thực phẩm vừa nạp với nhu cầu vi chất theo độ tuổi</p>
+          </div>
+
+          <!-- Kết quả Bước 3 -->
+          <div id="step3-result-box" class="hidden space-y-6"></div>
+
+          <!-- Bảng Hỏi & Cài Đặt Thông Báo Nhắc Nhở Bù Nước Trong Ngày -->
+          <div class="bg-gradient-to-br from-blue-50/90 to-cyan-50/90 border border-blue-200 rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+              <div class="flex items-start gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white text-2xl flex items-center justify-center shrink-0 shadow">
+                  🔔
+                </div>
+                <div>
+                  <h4 class="font-extrabold text-slate-800 text-base">Cài đặt thông báo nhắc nhở bù nước trong ngày</h4>
+                  <p class="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
+                    Bạn có muốn OmniHealth gửi thông báo nhắc nhở uống nước định kỳ trong ngày để đảm bảo sức khỏe không? 
+                    <span class="text-blue-700 font-semibold">(Nếu cảm thấy không thoải mái khi bị nhắc, bạn có thể chọn "Không" hoặc tắt bất cứ lúc nào).</span>
+                  </p>
+                </div>
+              </div>
+
+              <!-- Lựa chọn Có / Không -->
+              <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                <button type="button" onclick="setWaterReminderPreference(true)" id="btn-water-yes"
+                  class="flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow transition">
+                  ✅ Có, nhắc tôi uống nước
+                </button>
+                <button type="button" onclick="setWaterReminderPreference(false)" id="btn-water-no"
+                  class="flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 transition">
+                  🔕 Không, cảm ơn
+                </button>
+              </div>
+            </div>
+
+            <!-- Bảng điều khiển chi tiết khi bật nhắc nhở -->
+            <div id="water-reminder-controls" class="hidden mt-5 pt-4 border-t border-blue-200/80 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="text-xs font-bold text-slate-700">Chu kỳ nhắc nhở:</label>
+                <select id="water-interval-select" onchange="updateWaterInterval()" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs font-bold text-blue-800 outline-none">
+                  <option value="30">Mỗi 30 phút</option>
+                  <option value="60" selected>Mỗi 1 giờ (Khuyên dùng)</option>
+                  <option value="90">Mỗi 1 giờ 30 phút</option>
+                  <option value="120">Mỗi 2 giờ</option>
+                </select>
+                <span id="water-countdown-badge" class="px-3 py-1.5 rounded-xl bg-white text-blue-700 text-xs font-bold border border-blue-200">
+                  ⏳ Lần nhắc tới: 60:00
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1.5 rounded-xl">
+                  Đã uống hôm nay: <span id="water-drank-today">0</span> ml
+                </span>
+                <button type="button" onclick="triggerTestWaterBanner()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow transition">
+                  🔔 Thử thông báo ngay
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white/80 border-t border-emerald-100 py-5 px-4 text-center text-xs text-slate-500">
+      <p class="font-semibold text-slate-700">OmniHealth 💚 — Trợ Lý Dinh Dưỡng & An Toàn Thực Phẩm Thông Minh</p>
+      <p class="mt-1">Lưu ý: Thông tin phân tích từ AI mang tính chất tham khảo dinh dưỡng & hỗ trợ an toàn thực phẩm hàng ngày.</p>
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- NGĂN KÉO MENU GÓC PHẢI (THÔNG TIN CÁ NHÂN, LỊCH SỬ, GIAO DIỆN)        -->
+  <!-- ===================================================================== -->
+  <div id="right-drawer-backdrop" onclick="closeRightDrawer()" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 transition-opacity"></div>
+
+  <aside id="right-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Đầu Drawer -->
+    <div class="p-5 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center font-extrabold text-lg" id="drawer-avatar">U</div>
+        <div>
+          <h3 id="drawer-user-fullname" class="font-extrabold text-base leading-tight">Người dùng</h3>
+          <p id="drawer-user-handle" class="text-xs text-emerald-100">@username</p>
+        </div>
+      </div>
+      <button onclick="closeRightDrawer()" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <!-- 3 Tab trong Menu Góc Phải -->
+    <div class="grid grid-cols-3 bg-slate-100 p-1.5 border-b border-slate-200">
+      <button id="dtab-profile" onclick="switchDrawerTab('profile')" class="py-2.5 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-xs transition">
+        👤 Cá nhân
+      </button>
+      <button id="dtab-history" onclick="switchDrawerTab('history')" class="py-2.5 text-xs font-bold rounded-xl text-slate-600 hover:text-slate-900 transition">
+        📁 Lịch sử
+      </button>
+      <button id="dtab-appearance" onclick="switchDrawerTab('appearance')" class="py-2.5 text-xs font-bold rounded-xl text-slate-600 hover:text-slate-900 transition">
+        🎨 Giao diện
+      </button>
+    </div>
+
+    <!-- Nội dung cuộn bên trong Drawer -->
+    <div class="flex-1 overflow-y-auto p-5 space-y-5">
+
+      <!-- TAB 1: THÔNG TIN CÁ NHÂN -->
+      <div id="dpanel-profile" class="space-y-4">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+          <h4 class="font-extrabold text-emerald-900 text-sm mb-1">Hồ sơ sức khỏe lưu trữ</h4>
+          <p class="text-xs text-emerald-700">Thông tin này được tự động đồng bộ với Bước 2 và Bước 3 để bạn không phải nhập lại nhiều lần.</p>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Giới tính</label>
+              <select id="drawer-gender" class="w-full p-2.5 rounded-xl border border-slate-200 bg-white">
+                <option value="Nữ">Nữ</option>
+                <option value="Nam">Nam</option>
+                <option value="Khác">Khác</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Tuổi</label>
+              <input type="number" id="drawer-age" class="w-full p-2.5 rounded-xl border border-slate-200" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Chiều cao (cm)</label>
+              <input type="number" id="drawer-height" class="w-full p-2.5 rounded-xl border border-slate-200" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Cân nặng (kg)</label>
+              <input type="number" id="drawer-weight" class="w-full p-2.5 rounded-xl border border-slate-200" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Mục tiêu dinh dưỡng</label>
+            <input type="text" id="drawer-goal" class="w-full p-2.5 rounded-xl border border-slate-200" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Khẩu vị gia vị</label>
+            <input type="text" id="drawer-taste" class="w-full p-2.5 rounded-xl border border-slate-200" />
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Vấn đề sức khỏe lưu ý</label>
+            <input type="text" id="drawer-health" placeholder="Không có" class="w-full p-2.5 rounded-xl border border-slate-200" />
+          </div>
+
+          <button onclick="saveProfileFromDrawer()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow transition">
+            💾 Cập Nhật Hồ Sơ Cá Nhân
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 2: LỊCH SỬ SỬ DỤNG (THƯ MỤC CON THEO NGÀY / GIỜ DẠNG THU GỌN) -->
+      <div id="dpanel-history" class="hidden space-y-4">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+          <h4 class="font-extrabold text-amber-900 text-sm flex items-center gap-1.5">
+            <span>🗂️</span> Thư Mục Lịch Sử Phân Tích
+          </h4>
+          <p class="text-xs text-amber-800 mt-1">
+            Khi bạn hoàn thành từ <strong>2 bước trở lên</strong> (hoặc bấm Lưu phiên), hệ thống tự động tạo thư mục con theo <strong>Ngày & Giờ</strong>. Bấm vào từng thư mục ngày để xem chi tiết!
+          </p>
+        </div>
+
+        <div id="history-folders-list" class="space-y-3">
+          <!-- Danh sách thư mục ngày/giờ được render bằng JS -->
+        </div>
+      </div>
+
+      <!-- TAB 3: GIAO DIỆN & HIỆU ỨNG THỜI TIẾT -->
+      <div id="dpanel-appearance" class="hidden space-y-5">
+        <div>
+          <h4 class="font-extrabold text-slate-800 text-sm mb-2">1. Tông màu trang web</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="setColorTheme('colorful')" id="theme-btn-colorful"
+              class="p-3.5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-br from-emerald-50 to-amber-50 text-left transition">
+              <div class="text-xl mb-1">🌈</div>
+              <p class="text-xs font-extrabold text-slate-800">Tươi Sáng</p>
+              <p class="text-[11px] text-slate-500">Màu sắc tự nhiên, tràn đầy năng lượng</p>
+            </button>
+            <button onclick="setColorTheme('grayscale')" id="theme-btn-grayscale"
+              class="p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-100 text-left transition">
+              <div class="text-xl mb-1">🖤</div>
+              <p class="text-xs font-extrabold text-slate-800">Đen Trắng</p>
+              <p class="text-[11px] text-slate-500">Tối giản, dịu mắt, phong cách cổ điển</p>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-extrabold text-slate-800 text-sm mb-2">2. Hiệu ứng không gian sinh động</h4>
+          <div class="space-y-2.5">
+            <button onclick="setWeatherEffect('petals')" id="weather-btn-petals"
+              class="w-full p-3.5 rounded-2xl border-2 border-pink-400 bg-pink-50/70 flex items-center justify-between transition">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">🌸</span>
+                <div class="text-left">
+                  <p class="text-xs font-extrabold text-slate-800">Hoa Anh Đào Rơi</p>
+                  <p class="text-[11px] text-slate-500">Cánh hoa bay nhẹ nhàng thư giãn</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-pink-600">Đang bật</span>
+            </button>
+
+            <button onclick="setWeatherEffect('rain')" id="weather-btn-rain"
+              class="w-full p-3.5 rounded-2xl border-2 border-slate-200 bg-white flex items-center justify-between transition">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">🌧️</span>
+                <div class="text-left">
+                  <p class="text-xs font-extrabold text-slate-800">Mưa Rơi Nhẹ Nhàng</p>
+                  <p class="text-[11px] text-slate-500">Hạt mưa rơi mát mẻ trên màn hình</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-slate-400">Chọn</span>
+            </button>
+
+            <button onclick="setWeatherEffect('none')" id="weather-btn-none"
+              class="w-full p-3.5 rounded-2xl border-2 border-slate-200 bg-white flex items-center justify-between transition">
+              <div class="flex items-center gap-3">
+                <span class="text-2xl">☀️</span>
+                <div class="text-left">
+                  <p class="text-xs font-extrabold text-slate-800">Tắt Hiệu Ứng Rơi</p>
+                  <p class="text-[11px] text-slate-500">Giao diện tĩnh hoàn toàn</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-slate-400">Chọn</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Chân Drawer: Nút Đăng Xuất -->
+    <div class="p-4 border-t border-slate-200 bg-slate-50">
+      <button onclick="handleLogout()" class="w-full py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-xl transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-right-from-bracket"></i>
+        <span>Đăng Xuất Khỏi Tài Khoản</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC: AI GEMINI, LOCALSTORAGE, CANVAS WEATHER & SYNC      -->
+  <!-- ===================================================================== -->
+  <script>
+    // Cấu hình API Gemini
+    const apiKey = "";
+    const GEMINI_MODEL = "gemini-3-flash-preview";
+
+    // Khóa lưu trữ LocalStorage
+    const STORAGE_KEYS = {
+      USERS: "omnihealth_users_db",
+      CURRENT_USER: "omnihealth_active_session_user",
+      THEME: "omnihealth_theme_pref",
+      WEATHER: "omnihealth_weather_pref"
+    };
+
+    // Trạng thái phiên làm việc hiện tại (In-Memory cho 3 bước)
+    let currentUser = null;
+    let sessionState = {
+      step1: {
+        completed: false,
+        imageBase64: null,
+        imageMime: null,
+        note: "",
+        result: null,
+        timestamp: null
+      },
+      step2: {
+        completed: false,
+        imageBase64: null,
+        imageMime: null,
+        foodDesc: "",
+        profileSnapshot: null,
+        result: null,
+        timestamp: null
+      },
+      step3: {
+        completed: false,
+        result: null,
+        timestamp: null
+      },
+      savedThisSession: false
+    };
+
+    // Biến điều khiển nhắc uống nước
+    let waterReminderTimer = null;
+    let waterCountdownSeconds = 3600;
+
+    // =====================================================================
+    // 1. KHỞI TẠO ỨNG DỤNG & KIỂM TRA PHIÊN ĐĂNG NHẬP BỀN VỮNG
+    // =====================================================================
+    window.onload = function () {
+      initWeatherCanvas();
+      applySavedAppearance();
+
+      // Kiểm tra phiên đăng nhập đã lưu (không tự đăng xuất)
+      const savedUsername = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
+      if (savedUsername) {
+        const users = getUsersDB();
+        if (users[savedUsername]) {
+          currentUser = users[savedUsername];
+          enterMainApp();
+          return;
+        }
+      }
+      // Nếu chưa đăng nhập thì hiện màn hình Auth
+      document.getElementById("auth-screen").classList.remove("hidden");
+    };
+
+    function getUsersDB() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEYS.USERS)) || {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveUsersDB(db) {
+      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(db));
+    }
+
+    function persistCurrentUser() {
+      if (!currentUser) return;
+      const db = getUsersDB();
+      db[currentUser.username] = currentUser;
+      saveUsersDB(db);
+    }
+
+    // =====================================================================
+    // 2. XỬ LÝ ĐĂNG NHẬP / ĐĂNG KÝ / ĐĂNG XUẤT
+    // =====================================================================
+    function switchAuthTab(tab) {
+      const loginForm = document.getElementById("login-form");
+      const regForm = document.getElementById("register-form");
+      const tabLogin = document.getElementById("tab-login-btn");
+      const tabReg = document.getElementById("tab-register-btn");
+
+      if (tab === "login") {
+        loginForm.classList.remove("hidden");
+        regForm.classList.add("hidden");
+        tabLogin.className = "flex-1 py-2.5 text-sm font-bold rounded-xl bg-white text-emerald-700 shadow-sm transition";
+        tabReg.className = "flex-1 py-2.5 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition";
+      } else {
+        loginForm.classList.add("hidden");
+        regForm.classList.remove("hidden");
+        tabReg.className = "flex-1 py-2.5 text-sm font-bold rounded-xl bg-white text-amber-600 shadow-sm transition";
+        tabLogin.className = "flex-1 py-2.5 text-sm font-bold rounded-xl text-slate-500 hover:text-slate-700 transition";
+      }
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const fullname = document.getElementById("reg-fullname").value.trim();
+      const username = document.getElementById("reg-username").value.trim().toLowerCase();
+      const password = document.getElementById("reg-password").value;
+
+      const db = getUsersDB();
+      if (db[username]) {
+        showToast("Tên đăng nhập này đã tồn tại, vui lòng chọn tên khác!", "error");
+        return;
+      }
+
+      const newUser = {
+        username,
+        fullname,
+        password,
+        profile: null, // Chưa có hồ sơ hôm qua
+        history: [],   // Mảng các thư mục lịch sử ngày/giờ
+        waterSettings: {
+          enabled: false,
+          intervalMinutes: 60,
+          drankToday: 0,
+          lastDate: new Date().toLocaleDateString("vi-VN")
+        }
+      };
+
+      db[username] = newUser;
+      saveUsersDB(db);
+      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, username);
+      currentUser = newUser;
+
+      showToast(`Chào mừng ${fullname}! Tài khoản đã được tạo và tự động đăng nhập.`, "success");
+      enterMainApp();
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById("login-username").value.trim().toLowerCase();
+      const password = document.getElementById("login-password").value;
+
+      const db = getUsersDB();
+      const user = db[username];
+
+      if (!user || user.password !== password) {
+        showToast("Sai tên đăng nhập hoặc mật khẩu!", "error");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, username);
+      currentUser = user;
+      showToast(`Chào mừng ${user.fullname} quay trở lại!`, "success");
+      enterMainApp();
+    }
+
+    function quickDemoLogin() {
+      const db = getUsersDB();
+      const demoKey = "demo_omnihealth";
+      if (!db[demoKey]) {
+        db[demoKey] = {
+          username: demoKey,
+          fullname: "Bạn Trải Nghiệm",
+          password: "demo",
+          profile: {
+            gender: "Nữ",
+            age: 26,
+            height: 162,
+            weight: 54,
+            goal: "Ăn uống bình thường để giữ vóc dáng",
+            cookingMethods: ["Luộc / Hấp", "Nấu canh / Cháo"],
+            taste: "Vừa ăn, cân bằng gia vị",
+            healthIssue: "",
+            mealTime: "Bữa Trưa (Ăn chính)",
+            nextMeal: "Có, thiết kế gợi ý luôn cho buổi kế tiếp",
+            updatedAt: "Hôm qua"
+          },
+          history: [],
+          waterSettings: {
+            enabled: false,
+            intervalMinutes: 60,
+            drankToday: 500,
+            lastDate: new Date().toLocaleDateString("vi-VN")
+          }
+        };
+        saveUsersDB(db);
+      }
+      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, demoKey);
+      currentUser = db[demoKey];
+      showToast("Đã vào chế độ trải nghiệm nhanh OmniHealth!", "success");
+      enterMainApp();
+    }
+
+    function handleLogout() {
+      localStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      currentUser = null;
+      if (waterReminderTimer) clearInterval(waterReminderTimer);
+      closeRightDrawer();
+      document.getElementById("main-app").classList.add("hidden");
+      document.getElementById("auth-screen").classList.remove("hidden");
+      showToast("Bạn đã đăng xuất an toàn.", "info");
+    }
+
+    // =====================================================================
+    // 3. KHỞI TẠO GIAO DIỆN TRANG CHỦ KHI ĐÃ ĐĂNG NHẬP
+    // =====================================================================
+    function enterMainApp() {
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("main-app").classList.remove("hidden");
+
+      // Cập nhật tên người dùng lên Header & Drawer
+      const firstLetter = (currentUser.fullname || currentUser.username).charAt(0).toUpperCase();
+      document.getElementById("header-avatar").textContent = firstLetter;
+      document.getElementById("drawer-avatar").textContent = firstLetter;
+      document.getElementById("header-username").textContent = currentUser.fullname;
+      document.getElementById("hero-user-name").textContent = currentUser.fullname;
+      document.getElementById("drawer-user-fullname").textContent = currentUser.fullname;
+      document.getElementById("drawer-user-handle").textContent = `@${currentUser.username}`;
+
+      // Reset lượng nước uống nếu sang ngày mới
+      const todayStr = new Date().toLocaleDateString("vi-VN");
+      if (!currentUser.waterSettings) {
+        currentUser.waterSettings = { enabled: false, intervalMinutes: 60, drankToday: 0, lastDate: todayStr };
+      } else if (currentUser.waterSettings.lastDate !== todayStr) {
+        currentUser.waterSettings.drankToday = 0;
+        currentUser.waterSettings.lastDate = todayStr;
+        persistCurrentUser();
+      }
+      document.getElementById("water-drank-today").textContent = currentUser.waterSettings.drankToday || 0;
+
+      // Khởi tạo nhắc nước nếu người dùng từng bật
+      if (currentUser.waterSettings.enabled) {
+        document.getElementById("water-interval-select").value = String(currentUser.waterSettings.intervalMinutes || 60);
+        setWaterReminderPreference(true, true);
+      }
+
+      // Kiểm tra hồ sơ cũ cho Bước 2 ("Có muốn giữ giống hôm qua không?")
+      setupStep2ProfilePrompt();
+      syncDrawerProfileFields();
+      renderHistoryFolders();
+      updateStep3SyncBanner();
+    }
+
+    function scrollToStep(id) {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // =====================================================================
+    // 4. QUẢN LÝ HỒ SƠ BƯỚC 2 ("GIỮ NHƯ HÔM QUA" HOẶC "THAY ĐỔI")
+    // =====================================================================
+    function setupStep2ProfilePrompt() {
+      const promptBox = document.getElementById("step2-yesterday-prompt");
+      const formWrapper = document.getElementById("step2-profile-form-wrapper");
+
+      if (currentUser.profile) {
+        const p = currentUser.profile;
+        document.getElementById("step2-yesterday-summary").innerHTML =
+          `<strong>${p.gender}, ${p.age} tuổi</strong> (${p.height}cm - ${p.weight}kg) • Mục tiêu: <strong>${p.goal}</strong> • Khẩu vị: <strong>${p.taste}</strong>`;
+        promptBox.classList.remove("hidden");
+        // Điền sẵn giá trị vào form nhưng thu gọn nhẹ để người dùng chọn
+        fillStep2Form(p);
+        formWrapper.classList.add("hidden");
+      } else {
+        promptBox.classList.add("hidden");
+        formWrapper.classList.remove("hidden");
+      }
+    }
+
+    function useYesterdayInfo() {
+      if (currentUser.profile) {
+        fillStep2Form(currentUser.profile);
+      }
+      document.getElementById("step2-yesterday-prompt").classList.add("hidden");
+      document.getElementById("step2-profile-form-wrapper").classList.add("hidden");
+      showToast("Đã áp dụng nhanh thông tin thể trạng & sở thích từ hôm qua! ⚡", "success");
+    }
+
+    function editTodayInfo() {
+      document.getElementById("step2-yesterday-prompt").classList.add("hidden");
+      document.getElementById("step2-profile-form-wrapper").classList.remove("hidden");
+      showToast("Mời bạn cập nhật thông tin mới cho hôm nay!", "info");
+    }
+
+    function openStep2FormDirectly() {
+      document.getElementById("step2-profile-form-wrapper").classList.toggle("hidden");
+    }
+
+    function fillStep2Form(p) {
+      if (!p) return;
+      document.getElementById("p-gender").value = p.gender || "Nữ";
+      document.getElementById("p-age").value = p.age || 25;
+      document.getElementById("p-height").value = p.height || 165;
+      document.getElementById("p-weight").value = p.weight || 55;
+      
+      const goalSelect = document.getElementById("p-goal");
+      const standardGoals = Array.from(goalSelect.options).map(o => o.value);
+      if (standardGoals.includes(p.goal)) {
+        goalSelect.value = p.goal;
+        document.getElementById("p-goal-custom").classList.add("hidden");
+      } else {
+        goalSelect.value = "Khác";
+        document.getElementById("p-goal-custom").classList.remove("hidden");
+        document.getElementById("p-goal-custom").value = p.goal || "";
+      }
+
+      if (p.mealTime) document.getElementById("p-meal-time").value = p.mealTime;
+      if (p.nextMeal) document.getElementById("p-next-meal").value = p.nextMeal;
+      if (p.taste) document.getElementById("p-taste").value = p.taste;
+      document.getElementById("p-health-issue").value = p.healthIssue || "";
+
+      if (Array.isArray(p.cookingMethods)) {
+        document.querySelectorAll('#cooking-methods-group input[type="checkbox"]').forEach(cb => {
+          cb.checked = p.cookingMethods.includes(cb.value);
+        });
+      }
+    }
+
+    function toggleCustomGoal() {
+      const val = document.getElementById("p-goal").value;
+      const customInput = document.getElementById("p-goal-custom");
+      if (val === "Khác") {
+        customInput.classList.remove("hidden");
+      } else {
+        customInput.classList.add("hidden");
+      }
+    }
+
+    function collectStep2ProfileData() {
+      const gender = document.getElementById("p-gender").value;
+      const age = parseInt(document.getElementById("p-age").value, 10) || 25;
+      const height = parseFloat(document.getElementById("p-height").value) || 165;
+      const weight = parseFloat(document.getElementById("p-weight").value) || 55;
+      
+      let goal = document.getElementById("p-goal").value;
+      if (goal === "Khác") {
+        goal = document.getElementById("p-goal-custom").value.trim() || "Cải thiện sức khỏe tổng quát";
+      }
+
+      const mealTime = document.getElementById("p-meal-time").value;
+      const nextMeal = document.getElementById("p-next-meal").value;
+      const taste = document.getElementById("p-taste").value;
+      const healthIssue = document.getElementById("p-health-issue").value.trim();
+
+      const cookingMethods = [];
+      document.querySelectorAll('#cooking-methods-group input[type="checkbox"]:checked').forEach(cb => {
+        cookingMethods.push(cb.value);
+      });
+
+      const profileObj = {
+        gender,
+        age,
+        height,
+        weight,
+        goal,
+        cookingMethods: cookingMethods.length ? cookingMethods : ["Luộc / Hấp"],
+        taste,
+        healthIssue,
+        mealTime,
+        nextMeal,
+        updatedAt: new Date().toLocaleString("vi-VN")
+      };
+
+      // Lưu vào hồ sơ bền vững của người dùng
+      currentUser.profile = profileObj;
+      persistCurrentUser();
+      syncDrawerProfileFields();
+      updateStep3SyncBanner();
+
+      return profileObj;
+    }
+
+    // =====================================================================
+    // 5. XỬ LÝ HÌNH ẢNH TẢI LÊN CHO BƯỚC 1 & BƯỚC 2
+    // =====================================================================
+    function handleImageUpload(event, stepNumber) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const dataUrl = e.target.result;
+        const base64Data = dataUrl.split(",")[1];
+        const mimeType = file.type || "image/jpeg";
+
+        if (stepNumber === 1) {
+          sessionState.step1.imageBase64 = base64Data;
+          sessionState.step1.imageMime = mimeType;
+          document.getElementById("step1-preview-img").src = dataUrl;
+          document.getElementById("step1-upload-placeholder").classList.add("hidden");
+          document.getElementById("step1-preview-container").classList.remove("hidden");
+        } else {
+          sessionState.step2.imageBase64 = base64Data;
+          sessionState.step2.imageMime = mimeType;
+          document.getElementById("step2-preview-img").src = dataUrl;
+          document.getElementById("step2-upload-placeholder").classList.add("hidden");
+          document.getElementById("step2-preview-container").classList.remove("hidden");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearStepImage(stepNumber) {
+      if (stepNumber === 1) {
+        sessionState.step1.imageBase64 = null;
+        sessionState.step1.imageMime = null;
+        document.getElementById("step1-image-input").value = "";
+        document.getElementById("step1-upload-placeholder").classList.remove("hidden");
+        document.getElementById("step1-preview-container").classList.add("hidden");
+      } else {
+        sessionState.step2.imageBase64 = null;
+        sessionState.step2.imageMime = null;
+        document.getElementById("step2-image-input").value = "";
+        document.getElementById("step2-upload-placeholder").classList.remove("hidden");
+        document.getElementById("step2-preview-container").classList.add("hidden");
+      }
+    }
+
+    function syncImageFromStep1ToStep2() {
+      if (!sessionState.step1.imageBase64) {
+        showToast("Bạn chưa tải ảnh nào ở Bước 1 để đồng bộ!", "warning");
+        return;
+      }
+      sessionState.step2.imageBase64 = sessionState.step1.imageBase64;
+      sessionState.step2.imageMime = sessionState.step1.imageMime;
+      document.getElementById("step2-preview-img").src = document.getElementById("step1-preview-img").src;
+      document.getElementById("step2-upload-placeholder").classList.add("hidden");
+      document.getElementById("step2-preview-container").classList.remove("hidden");
+      
+      const note1 = document.getElementById("step1-food-note").value;
+      if (note1 && !document.getElementById("step2-food-desc").value) {
+        document.getElementById("step2-food-desc").value = note1;
+      }
+      showToast("Đã chuyển ảnh thực phẩm từ Bước 1 sang Bước 2!", "success");
+    }
+
+    // Tạo ảnh minh họa bằng Canvas & tải làm mẫu thử AI nhanh cho Bước 1 & Bước 2
+    function loadSampleFood(stepNumber, sampleType) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 320;
+      const ctx = canvas.getContext("2d");
+
+      const presets = {
+        fresh: {
+          bg1: "#dcfce7",
+          bg2: "#86efac",
+          emoji: "🥦🥬🍅",
+          title: "Rau cải xanh & Cà chua tươi",
+          subtitle: "Lá xanh mướt, cuống cứng, không dập nát",
+          note: "Rau cải xanh và cà chua vừa hái sáng nay, bề mặt căng bóng tự nhiên"
+        },
+        spoiled: {
+          bg1: "#fef3c7",
+          bg2: "#fda4af",
+          emoji: "🍌🦠⚠️",
+          title: "Chuối chín quá mức & Nấm mốc",
+          subtitle: "Vỏ thâm đen nhũn, xuất hiện đốm mốc trắng",
+          note: "Nải chuối để ngoài trời 4 ngày, vỏ thâm đen mềm nhũn và có đốm mốc trắng ở cuống"
+        },
+        healthy_meal: {
+          bg1: "#ecfdf5",
+          bg2: "#a7f3d0",
+          emoji: "🥗🍗🍚",
+          title: "Cơm gạo lứt, Ức gà hấp & Rau luộc",
+          subtitle: "150g ức gà, 1 chén cơm gạo lứt, bông cải luộc",
+          note: "1 phần cơm gạo lứt ăn kèm 150g ức gà hấp gừng và bông cải xanh luộc thanh đạm"
+        },
+        fried_meal: {
+          bg1: "#fffbeb",
+          bg2: "#fcd34d",
+          emoji: "🍗🍟🥤",
+          title: "2 Miếng Gà Rán Giòn & Khoai Tây Chiên",
+          subtitle: "Chiên ngập dầu, tẩm gia vị đậm đà",
+          note: "2 miếng đùi gà rán giòn lớp vỏ dày kèm 1 phần khoai tây chiên mặn"
+        }
+      };
+
+      const item = presets[sampleType];
+      if (!item) return;
+
+      const grad = ctx.createLinearGradient(0, 0, 480, 320);
+      grad.addColorStop(0, item.bg1);
+      grad.addColorStop(1, item.bg2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 480, 320);
+
+      ctx.font = "64px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(item.emoji, 240, 135);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText(item.title, 240, 205);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = "15px sans-serif";
+      ctx.fillText(item.subtitle, 240, 238);
+
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      const base64Data = dataUrl.split(",")[1];
+
+      if (stepNumber === 1) {
+        sessionState.step1.imageBase64 = base64Data;
+        sessionState.step1.imageMime = "image/jpeg";
+        document.getElementById("step1-preview-img").src = dataUrl;
+        document.getElementById("step1-upload-placeholder").classList.add("hidden");
+        document.getElementById("step1-preview-container").classList.remove("hidden");
+        document.getElementById("step1-food-note").value = item.note;
+        showToast("Đã nạp ảnh mẫu Bước 1! Bấm 'AI Phân Tích Độ Tươi Ngay' để xem kết quả.", "info");
+      } else {
+        sessionState.step2.imageBase64 = base64Data;
+        sessionState.step2.imageMime = "image/jpeg";
+        document.getElementById("step2-preview-img").src = dataUrl;
+        document.getElementById("step2-upload-placeholder").classList.add("hidden");
+        document.getElementById("step2-preview-container").classList.remove("hidden");
+        document.getElementById("step2-food-desc").value = item.note;
+        showToast("Đã nạp bữa ăn mẫu Bước 2! Bấm 'Tính Calo & Thiết Kế Thực Đơn AI' để xem.", "info");
+      }
+    }
+
+    // =====================================================================
+    // 6. HÀM GỌI GEMINI API VỚI EXPONENTIAL BACKOFF & STRUCTURED JSON
+    // =====================================================================
+    async function callGeminiAPI(payload) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+      const delays = [1000, 2000, 4000, 8000];
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error("Empty AI response");
+          return JSON.parse(text);
+        } catch (err) {
+          if (attempt === delays.length) {
+            throw err;
+          }
+          await new Promise(res => setTimeout(res, delays[attempt]));
+        }
+      }
+    }
+
+    // =====================================================================
+    // 7. THỰC THI BƯỚC 1: KIỂM TRA ĐỘ TƯƠI & AN TOÀN THỰC PHẨM
+    // =====================================================================
+    async function runStep1Analysis() {
+      const note = document.getElementById("step1-food-note").value.trim();
+      const hasImage = Boolean(sessionState.step1.imageBase64);
+
+      if (!hasImage && !note) {
+        showToast("Vui lòng chụp/tải ảnh thực phẩm hoặc nhập mô tả thực phẩm cần kiểm tra!", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("step1-analyze-btn");
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      document.getElementById("step1-empty-state").classList.add("hidden");
+      document.getElementById("step1-result-box").classList.add("hidden");
+      document.getElementById("step1-loading").classList.remove("hidden");
+
+      const prompt = `Bạn là chuyên gia kiểm định an toàn vệ sinh thực phẩm. Hãy phân tích thực phẩm trong hình ảnh (và mô tả: "${note || 'Không có ghi chú thêm'}").
+Kiểm tra kỹ độ tươi, màu sắc, bề mặt, dấu hiệu oxy hóa, nấm mốc, ôi thiu hoặc nghi ngờ tồn dư hóa chất/chất bảo quản.
+Trả về kết quả ngắn gọn, súc tích, dễ hiểu cho người nội trợ bằng tiếng Việt theo đúng cấu trúc JSON.`;
+
+      const parts = [{ text: prompt }];
+      if (hasImage) {
+        parts.push({
+          inlineData: {
+            mimeType: sessionState.step1.imageMime,
+            data: sessionState.step1.imageBase64
+          }
+        });
+      }
+
+      const payload = {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              foodName: { type: "STRING", description: "Tên thực phẩm nhận diện được" },
+              isSafe: { type: "BOOLEAN", description: "true nếu thực phẩm tươi, an toàn để sử dụng; false nếu hỏng, ôi thiu, mốc hoặc có dấu hiệu mất an toàn" },
+              freshnessScore: { type: "NUMBER", description: "Điểm độ tươi từ 0 đến 100" },
+              keyCompounds: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "3-4 chất dinh dưỡng chính hoặc dấu hiệu hóa lý quan sát được (ngắn gọn)"
+              },
+              verdictSummary: { type: "STRING", description: "Nhận xét ngắn gọn 1-2 câu về tình trạng hiện tại" },
+              solutions: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "Ít nhất 3 giải pháp / lời khuyên xử lý hoặc bảo quản cụ thể, ngắn gọn, dễ làm theo"
+              }
+            },
+            required: ["foodName", "isSafe", "freshnessScore", "keyCompounds", "verdictSummary", "solutions"]
+          }
+        }
+      };
+
+      try {
+        const result = await callGeminiAPI(payload);
+        renderStep1Result(result, note);
+      } catch (error) {
+        document.getElementById("step1-loading").classList.add("hidden");
+        document.getElementById("step1-empty-state").classList.remove("hidden");
+        showToast("Không thể kết nối AI lúc này. Vui lòng thử lại sau giây lát!", "error");
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+      }
+    }
+
+    function renderStep1Result(res, note) {
+      document.getElementById("step1-loading").classList.add("hidden");
+      const box = document.getElementById("step1-result-box");
+      box.classList.remove("hidden");
+
+      const safe = res.isSafe === true;
+      const compoundsHtml = (res.keyCompounds || [])
+        .map(c => `<span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${safe ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">✨ ${escapeHtml(c)}</span>`)
+        .join("");
+
+      const solutionsHtml = (res.solutions || [])
+        .map((s, idx) => `
+          <li class="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border ${safe ? 'border-emerald-200/70' : 'border-rose-200/70'}">
+            <span class="w-5 h-5 rounded-full ${safe ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+            <span class="text-xs text-slate-700 leading-relaxed">${escapeHtml(s)}</span>
+          </li>
+        `)
+        .join("");
+
+      if (safe) {
+        box.innerHTML = `
+          <div class="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-400 p-5 sm:p-6 shadow-md space-y-4">
+            <div class="flex items-start gap-3.5">
+              <div class="text-4xl sticker-float">🎉🥗</div>
+              <div class="flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-extrabold uppercase tracking-wide">
+                    ✅ An Toàn & Tươi Ngon (${res.freshnessScore}/100)
+                  </span>
+                  <span class="text-xs font-bold text-emerald-800">Nhận diện: ${escapeHtml(res.foodName)}</span>
+                </div>
+                <h4 class="text-base sm:text-lg font-extrabold text-emerald-950 mt-2">
+                  "Thực phẩm này an toàn, bạn có thể sử dụng!"
+                </h4>
+                <p class="text-xs text-emerald-800 mt-1 leading-relaxed">${escapeHtml(res.verdictSummary)}</p>
+              </div>
+            </div>
+
+            <div>
+              <p class="text-xs font-bold text-emerald-900 mb-1.5">🔬 Các chất & đặc tính nổi bật:</p>
+              <div class="flex flex-wrap gap-1.5">${compoundsHtml}</div>
+            </div>
+
+            <div>
+              <p class="text-xs font-bold text-emerald-900 mb-2">💡 Mẹo sơ chế & giữ trọn dinh dưỡng:</p>
+              <ul class="space-y-2">${solutionsHtml}</ul>
+            </div>
+
+            <div class="pt-2 flex flex-wrap gap-2">
+              <button onclick="syncImageFromStep1ToStep2(); scrollToStep('step-2-section');" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow transition">
+                🍱 Chuyển sang Bước 2 để tính Calo →
+              </button>
+              <button onclick="scrollToStep('step-3-section')" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow transition">
+                💧 Đồng bộ sang Bước 3 →
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="rounded-2xl bg-gradient-to-br from-rose-50 to-orange-50 border-2 border-rose-400 p-5 sm:p-6 shadow-md space-y-4">
+            <div class="flex items-start gap-3.5">
+              <div class="text-4xl sticker-float">⚠️🚫</div>
+              <div class="flex-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold uppercase tracking-wide">
+                    🚨 Cảnh Báo Không An Toàn (${res.freshnessScore}/100)
+                  </span>
+                  <span class="text-xs font-bold text-rose-900">Nhận diện: ${escapeHtml(res.foodName)}</span>
+                </div>
+                <h4 class="text-base sm:text-lg font-extrabold text-rose-950 mt-2">
+                  Cảnh báo: Thực phẩm có dấu hiệu biến chất / không đảm bảo!
+                </h4>
+                <p class="text-xs text-rose-800 mt-1 leading-relaxed">${escapeHtml(res.verdictSummary)}</p>
+              </div>
+            </div>
+
+            <div>
+              <p class="text-xs font-bold text-rose-900 mb-1.5">🧪 Dấu hiệu & thành phần biến đổi phát hiện:</p>
+              <div class="flex flex-wrap gap-1.5">${compoundsHtml}</div>
+            </div>
+
+            <div>
+              <p class="text-xs font-bold text-rose-900 mb-2">🛡️ Giải pháp & lời khuyên xử lý bắt buộc (3+ cách):</p>
+              <ul class="space-y-2">${solutionsHtml}</ul>
+            </div>
+          </div>
+        `;
+      }
+
+      // Cập nhật trạng thái phiên
+      sessionState.step1.completed = true;
+      sessionState.step1.note = note;
+      sessionState.step1.result = res;
+      sessionState.step1.timestamp = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+      updateProgressBadges();
+      updateStep3SyncBanner();
+      checkAutoSaveSession();
+    }
+
+    // =====================================================================
+    // 8. THỰC THI BƯỚC 2: PHÂN TÍCH DINH DƯỠNG & LÊN THỰC ĐƠN
+    // =====================================================================
+    async function runStep2Analysis() {
+      const profile = collectStep2ProfileData();
+      const foodDesc = document.getElementById("step2-food-desc").value.trim();
+      const hasImage = Boolean(sessionState.step2.imageBase64);
+
+      if (!hasImage && !foodDesc) {
+        showToast("Hãy chụp ảnh món ăn hoặc nhập tên món ăn dự kiến ở Bước 2 nhé!", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("step2-analyze-btn");
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      document.getElementById("step2-empty-state").classList.add("hidden");
+      document.getElementById("step2-result-box").classList.add("hidden");
+      document.getElementById("step2-loading").classList.remove("hidden");
+
+      const bmi = (profile.weight / Math.pow(profile.height / 100, 2)).toFixed(1);
+
+      const prompt = `Bạn là chuyên gia dinh dưỡng lâm sàng và đầu bếp thiết kế thực đơn cá nhân hóa.
+Thông tin người dùng:
+- Giới tính: ${profile.gender}, Tuổi: ${profile.age}, Chiều cao: ${profile.height} cm, Cân nặng: ${profile.weight} kg (BMI ước tính: ${bmi}).
+- Mục tiêu dinh dưỡng: ${profile.goal}.
+- Cách chế biến ưa thích: ${profile.cookingMethods.join(", ")}.
+- Khẩu vị gia vị: ${profile.taste}.
+- Vấn đề sức khỏe hiện tại: ${profile.healthIssue || "Không có bệnh lý đặc biệt"}.
+- Bữa ăn đang hỏi: ${profile.mealTime}.
+- Yêu cầu thiết kế luôn cho buổi sau: ${profile.nextMeal}.
+- Món ăn / Thực phẩm hiện tại: "${foodDesc || 'Xem trong hình ảnh đính kèm'}".
+
+Hãy phân tích lượng Calo và các nhóm chất của món ăn này, đánh giá xem có phù hợp với mục tiêu và tình trạng sức khỏe của người dùng không. Nếu tình trạng sức khỏe hoặc mục tiêu có điểm cần lưu ý, hãy đưa ra lời khuyên điều chỉnh cụ thể. Cuối cùng, thiết kế thực đơn gợi ý chuẩn theo cách chế biến (${profile.cookingMethods.join(", ")}) và khẩu vị (${profile.taste}) của họ (bao gồm cả buổi sau nếu họ chọn Có). Trả về JSON tiếng Việt ngắn gọn, rõ ràng.`;
+
+      const parts = [{ text: prompt }];
+      if (hasImage) {
+        parts.push({
+          inlineData: {
+            mimeType: sessionState.step2.imageMime,
+            data: sessionState.step2.imageBase64
+          }
+        });
+      }
+
+      const payload = {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              recognizedMeal: { type: "STRING", description: "Tên món ăn / khẩu phần đã phân tích" },
+              calories: { type: "NUMBER", description: "Tổng lượng Calo ước tính (kcal)" },
+              macros: {
+                type: "OBJECT",
+                properties: {
+                  protein: { type: "STRING", description: "Ví dụ: 25g" },
+                  carbs: { type: "STRING", description: "Ví dụ: 55g" },
+                  fat: { type: "STRING", description: "Ví dụ: 14g" }
+                },
+                required: ["protein", "carbs", "fat"]
+              },
+              suitabilityStatus: { type: "STRING", description: "Đánh giá ngắn gọn: Rất phù hợp / Cần điều chỉnh nhẹ / Nên hạn chế" },
+              healthAdviceAndSolutions: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "2-4 lời khuyên điều chỉnh chế độ ăn hoặc gia vị theo mục tiêu và bệnh lý"
+              },
+              currentMealPlan: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "Thực đơn chi tiết cho bữa hiện tại đúng cách chế biến & khẩu vị ưa thích"
+              },
+              nextMealPlan: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "Thực đơn gợi ý cho buổi kế tiếp (nếu người dùng chọn Có; nếu Không thì ghi lời khuyên nhẹ nhàng)"
+              }
+            },
+            required: ["recognizedMeal", "calories", "macros", "suitabilityStatus", "healthAdviceAndSolutions", "currentMealPlan", "nextMealPlan"]
+          }
+        }
+      };
+
+      try {
+        const result = await callGeminiAPI(payload);
+        renderStep2Result(result, profile, foodDesc);
+      } catch (error) {
+        document.getElementById("step2-loading").classList.add("hidden");
+        document.getElementById("step2-empty-state").classList.remove("hidden");
+        showToast("Lỗi khi phân tích dinh dưỡng. Bạn vui lòng bấm thử lại nhé!", "error");
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+      }
+    }
+
+    function renderStep2Result(res, profile, foodDesc) {
+      document.getElementById("step2-loading").classList.add("hidden");
+      const box = document.getElementById("step2-result-box");
+      box.classList.remove("hidden");
+
+      const adviceList = (res.healthAdviceAndSolutions || [])
+        .map(item => `<li class="flex items-start gap-2 text-xs text-slate-700"><span class="text-amber-600 font-bold">✦</span><span>${escapeHtml(item)}</span></li>`)
+        .join("");
+
+      const currentPlanList = (res.currentMealPlan || [])
+        .map(item => `<li class="text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-emerald-100">🍽️ ${escapeHtml(item)}</li>`)
+        .join("");
+
+      const nextPlanList = (res.nextMealPlan || [])
+        .map(item => `<li class="text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-sky-100">⏭️ ${escapeHtml(item)}</li>`)
+        .join("");
+
+      box.innerHTML = `
+        <div class="rounded-2xl bg-gradient-to-br from-amber-50/90 via-white to-emerald-50/70 border-2 border-amber-300 p-5 sm:p-6 shadow-md space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">${escapeHtml(profile.mealTime)}</span>
+              <h4 class="text-base sm:text-lg font-extrabold text-slate-800">${escapeHtml(res.recognizedMeal)}</h4>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-extrabold shadow-xs">
+              ${escapeHtml(res.suitabilityStatus)}
+            </span>
+          </div>
+
+          <!-- Thẻ Calo & Macros -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-orange-100/80 border border-orange-200 p-3 rounded-2xl text-center">
+              <p class="text-[11px] font-bold text-orange-800">Năng lượng</p>
+              <p class="text-lg font-extrabold text-orange-600">${res.calories} <span class="text-xs">kcal</span></p>
+            </div>
+            <div class="bg-emerald-100/70 border border-emerald-200 p-3 rounded-2xl text-center">
+              <p class="text-[11px] font-bold text-emerald-800">Chất đạm (Protein)</p>
+              <p class="text-base font-extrabold text-emerald-700">${escapeHtml(res.macros?.protein || "-")}</p>
+            </div>
+            <div class="bg-sky-100/70 border border-sky-200 p-3 rounded-2xl text-center">
+              <p class="text-[11px] font-bold text-sky-800">Tinh bột (Carbs)</p>
+              <p class="text-base font-extrabold text-sky-700">${escapeHtml(res.macros?.carbs || "-")}</p>
+            </div>
+            <div class="bg-purple-100/70 border border-purple-200 p-3 rounded-2xl text-center">
+              <p class="text-[11px] font-bold text-purple-800">Chất béo (Fat)</p>
+              <p class="text-base font-extrabold text-purple-700">${escapeHtml(res.macros?.fat || "-")}</p>
+            </div>
+          </div>
+
+          <!-- Lời khuyên điều chỉnh sức khỏe -->
+          <div class="bg-amber-100/50 border border-amber-200 rounded-2xl p-3.5">
+            <p class="text-xs font-extrabold text-amber-900 mb-2">🩺 Lời khuyên & giải pháp điều chỉnh theo thể trạng:</p>
+            <ul class="space-y-1.5">${adviceList}</ul>
+          </div>
+
+          <!-- Thực đơn gợi ý bữa hiện tại & bữa sau -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5">
+              <p class="text-xs font-extrabold text-emerald-900 mb-2">🥗 Thực đơn tối ưu bữa này (${escapeHtml(profile.cookingMethods.slice(0,2).join(", "))}):</p>
+              <ul class="space-y-1.5">${currentPlanList}</ul>
+            </div>
+            <div class="bg-sky-50/80 border border-sky-200 rounded-2xl p-3.5">
+              <p class="text-xs font-extrabold text-sky-900 mb-2">📅 Gợi ý cho buổi kế tiếp:</p>
+              <ul class="space-y-1.5">${nextPlanList}</ul>
+            </div>
+          </div>
+
+          <div class="pt-1 flex justify-end">
+            <button onclick="scrollToStep('step-3-section'); runStep3CentralSync();" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow transition">
+              💧 Đồng bộ ngay sang Bước 3 để tính lượng nước bù →
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Lưu vào session
+      sessionState.step2.completed = true;
+      sessionState.step2.foodDesc = foodDesc;
+      sessionState.step2.profileSnapshot = profile;
+      sessionState.step2.result = res;
+      sessionState.step2.timestamp = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+      updateProgressBadges();
+      updateStep3SyncBanner();
+      checkAutoSaveSession();
+    }
+
+    // =====================================================================
+    // 9. THỰC THI BƯỚC 3: ĐỒNG BỘ TRUNG TÂM, BÙ NƯỚC & VI CHẤT ĐỘ TUỔI
+    // =====================================================================
+    function updateStep3SyncBanner() {
+      const p = currentUser?.profile || collectProfileSilently();
+      const items = [];
+      if (sessionState.step1.completed && sessionState.step1.result) {
+        items.push(`Bước 1 (${sessionState.step1.result.foodName})`);
+      }
+      if (sessionState.step2.completed && sessionState.step2.result) {
+        items.push(`Bước 2 (${sessionState.step2.result.recognizedMeal} - ${sessionState.step2.result.calories} kcal)`);
+      }
+
+      const summaryEl = document.getElementById("step3-sync-summary");
+      if (items.length > 0) {
+        summaryEl.innerHTML = `Đã sẵn sàng đồng bộ dữ liệu từ: <strong class="text-sky-700">${items.join(" + ")}</strong> cùng hồ sơ <strong>${p.gender}, ${p.age} tuổi, ${p.weight}kg</strong>.`;
+      } else {
+        summaryEl.innerHTML = `Bạn có thể đồng bộ trực tiếp với hồ sơ <strong>${p.gender}, ${p.age} tuổi, ${p.weight}kg</strong> ngay bây giờ (hoặc điền thêm Bước 1 & 2 để tính chuẩn xác hơn theo món vừa ăn).`;
+      }
+    }
+
+    function collectProfileSilently() {
+      return {
+        gender: document.getElementById("p-gender")?.value || "Nữ",
+        age: parseInt(document.getElementById("p-age")?.value, 10) || 25,
+        height: parseFloat(document.getElementById("p-height")?.value) || 165,
+        weight: parseFloat(document.getElementById("p-weight")?.value) || 55,
+        taste: document.getElementById("p-taste")?.value || "Vừa ăn",
+        healthIssue: document.getElementById("p-health-issue")?.value || ""
+      };
+    }
+
+    async function runStep3CentralSync() {
+      const profile = currentUser?.profile || collectProfileSilently();
+      const s1Info = sessionState.step1.completed
+        ? `Thực phẩm Bước 1: ${sessionState.step1.result.foodName} (An toàn: ${sessionState.step1.result.isSafe ? 'Có' : 'Không'}).`
+        : "Chưa nhập Bước 1.";
+      const s2Info = sessionState.step2.completed
+        ? `Bữa ăn Bước 2: ${sessionState.step2.result.recognizedMeal}, Calo: ${sessionState.step2.result.calories} kcal, Khẩu vị: ${profile.taste}.`
+        : "Chưa nhập Bước 2.";
+
+      const btn = document.getElementById("step3-sync-btn");
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      document.getElementById("step3-result-box").classList.add("hidden");
+      document.getElementById("step3-loading").classList.remove("hidden");
+
+      const prompt = `Bạn là hệ thống AI phân tích cân bằng nội môi, bù nước và vi chất dinh dưỡng theo độ tuổi.
+Dữ liệu đồng bộ từ hệ thống trung tâm:
+- Hồ sơ người dùng: Giới tính ${profile.gender}, ${profile.age} tuổi, cao ${profile.height}cm, nặng ${profile.weight}kg.
+- Khẩu vị & bệnh lý: ${profile.taste}, Vấn đề sức khỏe: ${profile.healthIssue || "Bình thường"}.
+- ${s1Info}
+- ${s2Info}
+
+Hãy tính toán:
+1. Tổng lượng nước tiêu chuẩn cả ngày (ml) và lượng nước cần bù thêm ngay sau các thực phẩm vừa nạp (ml) dựa trên cân nặng, lượng đạm/muối/cách chế biến của món ăn.
+2. Chỉ ra 3-4 vi chất / dưỡng chất thường bị thiếu hụt ở độ tuổi ${profile.age} (${profile.gender}) và gợi ý thực phẩm tự nhiên giàu vi chất đó.
+Trả về JSON tiếng Việt ngắn gọn, rõ ràng.`;
+
+      const payload = {
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              dailyTotalWaterMl: { type: "NUMBER", description: "Tổng lượng nước cần uống trong ngày (ml), ví dụ 2100" },
+              extraPostMealWaterMl: { type: "NUMBER", description: "Lượng nước cần bù thêm sau bữa ăn vừa nạp (ml), ví dụ 350" },
+              hydrationExplanation: { type: "STRING", description: "Giải thích ngắn lý do cần bù lượng nước này dựa trên món ăn và cân nặng" },
+              drinkingScheduleTips: {
+                type: "ARRAY",
+                items: { type: "STRING" },
+                description: "3 khung giờ vàng uống nước hiệu quả nhất trong ngày"
+              },
+              ageDeficiencies: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    nutrient: { type: "STRING", description: "Tên vi chất (VD: Canxi & Vitamin D3, Sắt, Magie, Omega-3)" },
+                    reason: { type: "STRING", description: "Lý do dễ thiếu ở độ tuổi này" },
+                    foodSources: { type: "STRING", description: "Thực phẩm tự nhiên giúp bổ sung" }
+                  },
+                  required: ["nutrient", "reason", "foodSources"]
+                },
+                description: "3-4 vi chất hay thiếu ở độ tuổi và giới tính này"
+              }
+            },
+            required: ["dailyTotalWaterMl", "extraPostMealWaterMl", "hydrationExplanation", "drinkingScheduleTips", "ageDeficiencies"]
+          }
+        }
+      };
+
+      try {
+        const result = await callGeminiAPI(payload);
+        renderStep3Result(result, profile);
+      } catch (error) {
+        document.getElementById("step3-loading").classList.add("hidden");
+        showToast("Lỗi khi đồng bộ hệ thống trung tâm. Vui lòng thử lại!", "error");
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60");
+      }
+    }
+
+    function renderStep3Result(res, profile) {
+      document.getElementById("step3-loading").classList.add("hidden");
+      const box = document.getElementById("step3-result-box");
+      box.classList.remove("hidden");
+
+      const scheduleHtml = (res.drinkingScheduleTips || [])
+        .map(t => `<li class="text-xs text-sky-900 bg-white/90 px-3 py-2 rounded-xl border border-sky-200/80">⏰ ${escapeHtml(t)}</li>`)
+        .join("");
+
+      const deficienciesHtml = (res.ageDeficiencies || [])
+        .map(d => `
+          <div class="bg-white p-3.5 rounded-2xl border border-indigo-100 shadow-xs">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-extrabold text-xs text-indigo-700">🧬 ${escapeHtml(d.nutrient)}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600">Tuổi ${profile.age}</span>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">${escapeHtml(d.reason)}</p>
+            <p class="text-[11px] font-semibold text-emerald-700 mt-1.5">🥗 Bổ sung từ: ${escapeHtml(d.foodSources)}</p>
+          </div>
+        `)
+        .join("");
+
+      box.innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Thẻ Bù Nước -->
+          <div class="lg:col-span-5 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white p-5 sm:p-6 shadow-lg flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider bg-white/20 px-3 py-1 rounded-full">💧 Chỉ Số Bù Nước</span>
+                <span class="text-2xl sticker-float">🥤</span>
+              </div>
+              <div class="mt-4 grid grid-cols-2 gap-3">
+                <div class="bg-white/15 backdrop-blur-xs p-3 rounded-2xl border border-white/20">
+                  <p class="text-[11px] text-sky-100">Cần bù sau bữa này</p>
+                  <p class="text-2xl font-extrabold text-amber-300 mt-0.5">+${res.extraPostMealWaterMl} <span class="text-xs">ml</span></p>
+                </div>
+                <div class="bg-white/15 backdrop-blur-xs p-3 rounded-2xl border border-white/20">
+                  <p class="text-[11px] text-sky-100">Mục tiêu cả ngày</p>
+                  <p class="text-2xl font-extrabold text-white mt-0.5">${(res.dailyTotalWaterMl / 1000).toFixed(1)} <span class="text-xs">Lít</span></p>
+                </div>
+              </div>
+              <p class="text-xs text-sky-50 mt-3 leading-relaxed">${escapeHtml(res.hydrationExplanation)}</p>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-white/20">
+              <p class="text-xs font-bold text-amber-200 mb-2">Nhịp độ uống nước gợi ý:</p>
+              <ul class="space-y-1.5">${scheduleHtml}</ul>
+            </div>
+          </div>
+
+          <!-- Thẻ Vi Chất Thiếu Hụt Theo Độ Tuổi -->
+          <div class="lg:col-span-7 rounded-2xl bg-indigo-50/70 border border-indigo-200 p-5 sm:p-6 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="font-extrabold text-indigo-950 text-sm sm:text-base flex items-center gap-2">
+                <span>🎯</span> Vi chất dễ thiếu hụt ở độ tuổi ${profile.age} (${profile.gender})
+              </h4>
+              <span class="text-xs font-bold text-indigo-600">Đồng bộ trung tâm</span>
+            </div>
+            <p class="text-xs text-indigo-800/80">Dựa trên đặc điểm sinh lý độ tuổi và thực phẩm vừa nạp, cơ thể bạn nên chú ý bổ sung các vi chất sau:</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              ${deficienciesHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      sessionState.step3.completed = true;
+      sessionState.step3.result = res;
+      sessionState.step3.timestamp = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+      updateProgressBadges();
+      checkAutoSaveSession();
+    }
+
+    // =====================================================================
+    // 10. CÀI ĐẶT THÔNG BÁO NHẮC NHỞ BÙ NƯỚC TRONG NGÀY
+    // =====================================================================
+    function setWaterReminderPreference(enable, silent = false) {
+      const controls = document.getElementById("water-reminder-controls");
+      const btnYes = document.getElementById("btn-water-yes");
+      const btnNo = document.getElementById("btn-water-no");
+
+      if (!currentUser.waterSettings) {
+        currentUser.waterSettings = { enabled: false, intervalMinutes: 60, drankToday: 0, lastDate: new Date().toLocaleDateString("vi-VN") };
+      }
+
+      currentUser.waterSettings.enabled = enable;
+      persistCurrentUser();
+
+      if (enable) {
+        controls.classList.remove("hidden");
+        btnYes.className = "flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 text-white shadow ring-2 ring-blue-300 transition";
+        btnNo.className = "flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-300 hover:bg-slate-100 transition";
+        startWaterCountdown();
+        if (!silent) showToast("Đã bật thông báo nhắc uống nước định kỳ! 💧", "success");
+      } else {
+        controls.classList.add("hidden");
+        btnYes.className = "flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-white text-blue-700 border border-blue-200 hover:bg-blue-50 transition";
+        btnNo.className = "flex-1 lg:flex-none px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-700 text-white shadow transition";
+        if (waterReminderTimer) clearInterval(waterReminderTimer);
+        dismissWaterBanner();
+        if (!silent) showToast("Đã tắt thông báo nhắc uống nước để không làm phiền bạn.", "info");
+      }
+    }
+
+    function updateWaterInterval() {
+      const mins = parseInt(document.getElementById("water-interval-select").value, 10) || 60;
+      currentUser.waterSettings.intervalMinutes = mins;
+      persistCurrentUser();
+      startWaterCountdown();
+      showToast(`Đã đổi chu kỳ nhắc uống nước thành mỗi ${mins} phút.`, "info");
+    }
+
+    function startWaterCountdown() {
+      if (waterReminderTimer) clearInterval(waterReminderTimer);
+      const mins = currentUser.waterSettings?.intervalMinutes || 60;
+      waterCountdownSeconds = mins * 60;
+
+      waterReminderTimer = setInterval(() => {
+        waterCountdownSeconds--;
+        if (waterCountdownSeconds <= 0) {
+          triggerTestWaterBanner();
+          waterCountdownSeconds = mins * 60;
+        }
+        const m = String(Math.floor(waterCountdownSeconds / 60)).padStart(2, "0");
+        const s = String(waterCountdownSeconds % 60).padStart(2, "0");
+        const badge = document.getElementById("water-countdown-badge");
+        if (badge) badge.textContent = `⏳ Lần nhắc tới: ${m}:${s}`;
+      }, 1000);
+    }
+
+    function triggerTestWaterBanner() {
+      const banner = document.getElementById("water-reminder-banner");
+      const extra = sessionState.step3.result?.extraPostMealWaterMl;
+      document.getElementById("water-reminder-text").textContent = extra
+        ? `Bữa vừa rồi bạn cần bù thêm khoảng ${extra}ml nước. Hãy nhấp ngay 1 ly nước 250ml nhé!`
+        : "Đã đến giờ bổ sung 250ml nước tinh khiết giúp cơ thể tỉnh táo và trao đổi chất tốt!";
+      banner.classList.remove("hidden");
+    }
+
+    function dismissWaterBanner() {
+      document.getElementById("water-reminder-banner").classList.add("hidden");
+    }
+
+    function acknowledgeWaterReminder(ml) {
+      currentUser.waterSettings.drankToday = (currentUser.waterSettings.drankToday || 0) + ml;
+      persistCurrentUser();
+      document.getElementById("water-drank-today").textContent = currentUser.waterSettings.drankToday;
+      dismissWaterBanner();
+      showToast(`Tuyệt vời! Đã ghi nhận +${ml}ml nước (Tổng hôm nay: ${currentUser.waterSettings.drankToday}ml) 💧`, "success");
+    }
+
+    // =====================================================================
+    // 11. TIẾN ĐỘ PHIÊN & LƯU THƯ MỤC LỊCH SỬ NGÀY/GIỜ (>= 2 BƯỚC)
+    // =====================================================================
+    function updateProgressBadges() {
+      const b1 = document.getElementById("badge-step1");
+      const b2 = document.getElementById("badge-step2");
+      const b3 = document.getElementById("badge-step3");
+
+      if (sessionState.step1.completed) {
+        b1.className = "px-2.5 py-1 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs transition";
+        document.getElementById("step1-status-tag").className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700";
+        document.getElementById("step1-status-tag").textContent = "✓ Đã hoàn thành";
+      }
+      if (sessionState.step2.completed) {
+        b2.className = "px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500 text-white shadow-xs transition";
+        document.getElementById("step2-status-tag").className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800";
+        document.getElementById("step2-status-tag").textContent = "✓ Đã hoàn thành";
+      }
+      if (sessionState.step3.completed) {
+        b3.className = "px-2.5 py-1 rounded-xl text-xs font-bold bg-sky-600 text-white shadow-xs transition";
+        document.getElementById("step3-status-tag").className = "px-3 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800";
+        document.getElementById("step3-status-tag").textContent = "✓ Đã đồng bộ";
+      }
+    }
+
+    function countCompletedSteps() {
+      let c = 0;
+      if (sessionState.step1.completed) c++;
+      if (sessionState.step2.completed) c++;
+      if (sessionState.step3.completed) c++;
+      return c;
+    }
+
+    function checkAutoSaveSession() {
+      const completed = countCompletedSteps();
+      // Khi người dùng hoàn thành từ 2 bước trở lên, tự động lưu/cập nhật vào thư mục ngày giờ
+      if (completed >= 2) {
+        saveSessionRecord(true);
+      }
+    }
+
+    function manualSaveSessionToHistory() {
+      const completed = countCompletedSteps();
+      if (completed === 0) {
+        showToast("Bạn chưa thực hiện phân tích ở bước nào để lưu!", "warning");
+        return;
+      }
+      saveSessionRecord(false);
+    }
+
+    function saveSessionRecord(isAuto) {
+      if (!currentUser) return;
+      if (!Array.isArray(currentUser.history)) currentUser.history = [];
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+      const timeStr = now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      const mealLabel = currentUser.profile?.mealTime || "Phiên phân tích sức khỏe";
+
+      const record = {
+        id: sessionState.savedRecordId || `rec_${Date.now()}`,
+        date: dateStr,
+        time: timeStr,
+        mealLabel,
+        userProfile: currentUser.profile ? { ...currentUser.profile } : collectProfileSilently(),
+        step1: sessionState.step1.completed ? {
+          note: sessionState.step1.note,
+          result: sessionState.step1.result
+        } : null,
+        step2: sessionState.step2.completed ? {
+          foodDesc: sessionState.step2.foodDesc,
+          result: sessionState.step2.result
+        } : null,
+        step3: sessionState.step3.completed ? {
+          result: sessionState.step3.result
+        } : null
+      };
+
+      // Nếu phiên hiện tại đã tạo record rồi thì cập nhật đè lên record đó cho gọn, tránh trùng lặp
+      const existingIdx = currentUser.history.findIndex(item => item.id === record.id);
+      if (existingIdx !== -1) {
+        currentUser.history[existingIdx] = record;
+      } else {
+        sessionState.savedRecordId = record.id;
+        currentUser.history.unshift(record);
+      }
+
+      persistCurrentUser();
+      renderHistoryFolders();
+
+      if (!sessionState.notifiedAutoSave && isAuto) {
+        sessionState.notifiedAutoSave = true;
+        showToast(`📁 Đã tự động lưu hồ sơ ngày ${dateStr} (${timeStr}) vào mục Lịch sử góc phải!`, "success");
+      } else if (!isAuto) {
+        showToast(`📁 Đã lưu phiên vào thư mục ngày ${dateStr} - ${timeStr}!`, "success");
+      }
+    }
+
+    // Hiển thị Lịch sử dạng Thư mục con thu gọn (chỉ hiện Ngày & Giờ, bấm vào mới mở chi tiết)
+    function renderHistoryFolders() {
+      const container = document.getElementById("history-folders-list");
+      const badge = document.getElementById("history-count-badge");
+      const list = currentUser?.history || [];
+
+      badge.textContent = list.length;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <div class="text-4xl mb-2">📂</div>
+            <p class="text-xs font-bold text-slate-600">Chưa có thư mục lịch sử nào</p>
+            <p class="text-[11px] text-slate-400 mt-1">Hãy hoàn thành từ 2 bước trở lên trên trang chủ, hệ thống sẽ tự động lưu lại theo ngày và giờ tại đây.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map((rec, index) => {
+        const folderId = `folder-content-${index}`;
+        const stepCount = [rec.step1, rec.step2, rec.step3].filter(Boolean).length;
+
+        return `
+          <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-xs">
+            <!-- Thanh tiêu đề thư mục (Chỉ hiển thị Ngày & Giờ, dạng thu gọn) -->
+            <button type="button" onclick="toggleHistoryFolder('${folderId}')"
+              class="w-full px-4 py-3.5 bg-slate-50 hover:bg-amber-50/70 flex items-center justify-between text-left transition">
+              <div class="flex items-center gap-3">
+                <span class="text-xl">📁</span>
+                <div>
+                  <p class="text-xs font-extrabold text-slate-800">Ngày ${escapeHtml(rec.date)} • ${escapeHtml(rec.time)}</p>
+                  <p class="text-[11px] text-slate-500">${escapeHtml(rec.mealLabel)} (${stepCount} bước)</p>
+                </div>
+              </div>
+              <i id="icon-${folderId}" class="fa-solid fa-chevron-down text-xs text-slate-400 transition-transform"></i>
+            </button>
+
+            <!-- Nội dung chi tiết bên trong (Mặc định ẩn) -->
+            <div id="${folderId}" class="hidden p-4 border-t border-slate-100 space-y-3 bg-white text-xs">
+              <div class="bg-slate-50 p-2.5 rounded-xl text-[11px] text-slate-600">
+                <strong>👤 Hồ sơ lúc phân tích:</strong> ${escapeHtml(rec.userProfile?.gender || "")}, ${rec.userProfile?.age || ""} tuổi, ${rec.userProfile?.weight || ""}kg • Mục tiêu: ${escapeHtml(rec.userProfile?.goal || "")}
+              </div>
+
+              ${rec.step1 ? `
+                <div class="p-3 rounded-xl ${rec.step1.result.isSafe ? 'bg-emerald-50 border border-emerald-200' : 'bg-rose-50 border border-rose-200'}">
+                  <p class="font-extrabold ${rec.step1.result.isSafe ? 'text-emerald-800' : 'text-rose-800'}">
+                    1️⃣ Độ tươi: ${escapeHtml(rec.step1.result.foodName)} (${rec.step1.result.isSafe ? 'An toàn' : 'Cảnh báo'})
+                  </p>
+                  <p class="text-[11px] text-slate-700 mt-1">${escapeHtml(rec.step1.result.verdictSummary)}</p>
+                </div>
+              ` : ''}
+
+              ${rec.step2 ? `
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <p class="font-extrabold text-amber-900">
+                    2️⃣ Dinh dưỡng: ${escapeHtml(rec.step2.result.recognizedMeal)} (${rec.step2.result.calories} kcal)
+                  </p>
+                  <p class="text-[11px] text-slate-700 mt-1">Đánh giá: ${escapeHtml(rec.step2.result.suitabilityStatus)}</p>
+                  <p class="text-[11px] text-emerald-800 mt-1 font-medium">Gợi ý: ${escapeHtml((rec.step2.result.currentMealPlan || [])[0] || '')}</p>
+                </div>
+              ` : ''}
+
+              ${rec.step3 ? `
+                <div class="p-3 rounded-xl bg-sky-50 border border-sky-200">
+                  <p class="font-extrabold text-sky-900">
+                    3️⃣ Bù nước: +${rec.step3.result.extraPostMealWaterMl}ml sau ăn (Mục tiêu ${rec.step3.result.dailyTotalWaterMl}ml/ngày)
+                  </p>
+                  <p class="text-[11px] text-slate-700 mt-1">${escapeHtml(rec.step3.result.hydrationExplanation)}</p>
+                </div>
+              ` : ''}
+
+              <div class="flex justify-end pt-1">
+                <button type="button" onclick="deleteHistoryRecord('${rec.id}')" class="text-[11px] font-semibold text-rose-500 hover:text-rose-700">
+                  <i class="fa-solid fa-trash-can mr-1"></i> Xóa thư mục này
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleHistoryFolder(id) {
+      const content = document.getElementById(id);
+      const icon = document.getElementById(`icon-${id}`);
+      if (content) {
+        content.classList.toggle("hidden");
+        if (icon) icon.classList.toggle("rotate-180");
+      }
+    }
+
+    function deleteHistoryRecord(id) {
+      currentUser.history = (currentUser.history || []).filter(item => item.id !== id);
+      persistCurrentUser();
+      renderHistoryFolders();
+      showToast("Đã xóa thư mục lịch sử.", "info");
+    }
+
+    // =====================================================================
+    // 12. ĐIỀU KHIỂN MENU GÓC PHẢI (DRAWER) & CẬP NHẬT HỒ SƠ
+    // =====================================================================
+    function openRightDrawer(tabName = "profile") {
+      document.getElementById("right-drawer-backdrop").classList.remove("hidden");
+      document.getElementById("right-drawer").classList.remove("translate-x-full");
+      switchDrawerTab(tabName);
+    }
+
+    function closeRightDrawer() {
+      document.getElementById("right-drawer-backdrop").classList.add("hidden");
+      document.getElementById("right-drawer").classList.add("translate-x-full");
+    }
+
+    function switchDrawerTab(tab) {
+      ["profile", "history", "appearance"].forEach(t => {
+        const panel = document.getElementById(`dpanel-${t}`);
+        const btn = document.getElementById(`dtab-${t}`);
+        if (t === tab) {
+          panel.classList.remove("hidden");
+          btn.className = "py-2.5 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-xs transition";
+        } else {
+          panel.classList.add("hidden");
+          btn.className = "py-2.5 text-xs font-bold rounded-xl text-slate-600 hover:text-slate-900 transition";
+        }
+      });
+    }
+
+    function syncDrawerProfileFields() {
+      const p = currentUser?.profile;
+      if (!p) return;
+      document.getElementById("drawer-gender").value = p.gender || "Nữ";
+      document.getElementById("drawer-age").value = p.age || 25;
+      document.getElementById("drawer-height").value = p.height || 165;
+      document.getElementById("drawer-weight").value = p.weight || 55;
+      document.getElementById("drawer-goal").value = p.goal || "";
+      document.getElementById("drawer-taste").value = p.taste || "";
+      document.getElementById("drawer-health").value = p.healthIssue || "";
+    }
+
+    function saveProfileFromDrawer() {
+      const updated = {
+        ...(currentUser.profile || {}),
+        gender: document.getElementById("drawer-gender").value,
+        age: parseInt(document.getElementById("drawer-age").value, 10) || 25,
+        height: parseFloat(document.getElementById("drawer-height").value) || 165,
+        weight: parseFloat(document.getElementById("drawer-weight").value) || 55,
+        goal: document.getElementById("drawer-goal").value.trim() || "Ăn uống điều độ để có sức khỏe tốt",
+        taste: document.getElementById("drawer-taste").value.trim() || "Vừa ăn, cân bằng gia vị",
+        healthIssue: document.getElementById("drawer-health").value.trim(),
+        cookingMethods: currentUser.profile?.cookingMethods || ["Luộc / Hấp", "Nấu canh / Cháo"],
+        mealTime: currentUser.profile?.mealTime || "Bữa Trưa (Ăn chính)",
+        nextMeal: currentUser.profile?.nextMeal || "Có, thiết kế gợi ý luôn cho buổi kế tiếp",
+        updatedAt: new Date().toLocaleString("vi-VN")
+      };
+
+      currentUser.profile = updated;
+      persistCurrentUser();
+      fillStep2Form(updated);
+      updateStep3SyncBanner();
+      showToast("Đã lưu thông tin cá nhân của bạn!", "success");
+    }
+
+    // =====================================================================
+    // 13. GIAO DIỆN ĐEN TRẮNG / MÀU SẮC & HIỆU ỨNG MƯA RƠI / HOA RỤNG
+    // =====================================================================
+    let currentWeatherMode = "petals"; // 'petals' | 'rain' | 'none'
+    let particles = [];
+
+    function applySavedAppearance() {
+      const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || "colorful";
+      const savedWeather = localStorage.getItem(STORAGE_KEYS.WEATHER) || "petals";
+      setColorTheme(savedTheme, true);
+      setWeatherEffect(savedWeather, true);
+    }
+
+    function setColorTheme(mode, silent = false) {
+      localStorage.setItem(STORAGE_KEYS.THEME, mode);
+      const btnColor = document.getElementById("theme-btn-colorful");
+      const btnGray = document.getElementById("theme-btn-grayscale");
+
+      if (mode === "grayscale") {
+        document.body.classList.add("theme-grayscale");
+        btnGray.className = "p-3.5 rounded-2xl border-2 border-slate-800 bg-slate-200 text-left transition";
+        btnColor.className = "p-3.5 rounded-2xl border-2 border-slate-200 bg-white text-left transition";
+        if (!silent) showToast("Đã chuyển sang chế độ Đen Trắng cổ điển 🖤", "info");
+      } else {
+        document.body.classList.remove("theme-grayscale");
+        btnColor.className = "p-3.5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-br from-emerald-50 to-amber-50 text-left transition";
+        btnGray.className = "p-3.5 rounded-2xl border-2 border-slate-200 bg-slate-100 text-left transition";
+        if (!silent) showToast("Đã bật chế độ Màu Sắc Tươi Sáng 🌈", "info");
+      }
+    }
+
+    function setWeatherEffect(mode, silent = false) {
+      currentWeatherMode = mode;
+      localStorage.setItem(STORAGE_KEYS.WEATHER, mode);
+
+      ["petals", "rain", "none"].forEach(m => {
+        const btn = document.getElementById(`weather-btn-${m}`);
+        if (!btn) return;
+        const statusSpan = btn.querySelector("span:last-child");
+        if (m === mode) {
+          btn.className = "w-full p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50/70 flex items-center justify-between transition";
+          if (statusSpan) {
+            statusSpan.textContent = "Đang bật";
+            statusSpan.className = "text-xs font-bold text-emerald-700";
+          }
+        } else {
+          btn.className = "w-full p-3.5 rounded-2xl border-2 border-slate-200 bg-white flex items-center justify-between transition";
+          if (statusSpan) {
+            statusSpan.textContent = "Chọn";
+            statusSpan.className = "text-xs font-bold text-slate-400";
+          }
+        }
+      });
+
+      resetWeatherParticles();
+      if (!silent) {
+        const names = { petals: "Hoa anh đào rơi 🌸", rain: "Mưa rơi nhẹ nhàng 🌧️", none: "Tắt hiệu ứng ☀️" };
+        showToast(`Hiệu ứng không gian: ${names[mode]}`, "info");
+      }
+    }
+
+    function initWeatherCanvas() {
+      const canvas = document.getElementById("weather-canvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+      resetWeatherParticles();
+
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (currentWeatherMode !== "none") {
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            if (currentWeatherMode === "petals") {
+              // Vẽ cánh hoa đào mềm mại
+              ctx.save();
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.angle);
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, p.size, p.size * 0.6, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+
+              p.y += p.speedY;
+              p.x += Math.sin(p.angle) * 0.8 + p.speedX;
+              p.angle += p.spin;
+            } else if (currentWeatherMode === "rain") {
+              // Vẽ hạt mưa nghiêng nhẹ
+              ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p.x - 3, p.y + p.length);
+              ctx.stroke();
+
+              p.y += p.speedY;
+              p.x -= 1.2;
+            }
+
+            if (p.y > canvas.height + 20) {
+              p.y = -20;
+              p.x = Math.random() * canvas.width;
+            }
+            if (p.x > canvas.width + 20) p.x = -10;
+            if (p.x < -20) p.x = canvas.width + 10;
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+    }
+
+    function resetWeatherParticles() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      particles = [];
+      const count = currentWeatherMode === "rain" ? 75 : (currentWeatherMode === "petals" ? 32 : 0);
+      const petalColors = [
+        "rgba(251, 113, 133, 0.55)",
+        "rgba(244, 114, 182, 0.5)",
+        "rgba(253, 186, 116, 0.55)"
+      ];
+
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 5 + Math.random() * 5,
+          length: 12 + Math.random() * 14,
+          speedY: currentWeatherMode === "rain" ? (7 + Math.random() * 6) : (1 + Math.random() * 1.4),
+          speedX: (Math.random() - 0.5) * 0.6,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.03,
+          color: petalColors[i % petalColors.length]
+        });
+      }
+    }
+
+    // =====================================================================
+    // 14. TIỆN ÍCH THÔNG BÁO TOAST & BẢO MẬT HTML
+    // =====================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+
+      const styles = {
+        success: "bg-emerald-600 text-white border-emerald-400",
+        error: "bg-rose-600 text-white border-rose-400",
+        warning: "bg-amber-500 text-white border-amber-300",
+        info: "bg-slate-800 text-white border-slate-600"
+      };
+      const icons = {
+        success: "✅",
+        error: "❌",
+        warning: "⚠️",
+        info: "💡"
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+      toast.innerHTML = `<span class="text-base">${icons[type] || "💡"}</span><span class="flex-1 leading-snug">${escapeHtml(message)}</span>`;
+
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+  </script>
+</body>
+</html>
